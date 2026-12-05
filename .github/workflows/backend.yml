@@ -1,0 +1,45 @@
+name: Backend Tests
+
+# Every test with the coverage floor (lines 45 %, branches 30 %, the same as FlowMat's backend). The integration and migration
+# rehearsal tests start throwaway Postgres containers through Testcontainers on the runner's Docker; no database is shared.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Test with the coverage floor
+        run: ./gradlew --no-daemon test jacocoTestCoverageVerification
+      - name: Build
+        run: ./gradlew --no-daemon build -x test
+      - name: Keep the test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: backend-reports
+          path: |
+            build/reports/tests/test
+            build/reports/jacoco/test
+          retention-days: 7

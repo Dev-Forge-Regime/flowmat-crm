@@ -1,0 +1,183 @@
+package org.myweb.flowmat.crm;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.myweb.flowmat.crm.support.FakeFlowMat;
+import org.myweb.flowmat.crm.support.IntegrationTestSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * CRM-lite (FlowMat ADR-060), carried over from FlowMat's CrmIntegrationTest: contacts at a partner, activities with next steps,
+ * an opportunity through its stages, and the quote it led to, linked once and read back with its status. FlowMat's projects,
+ * partners and quotes come from {@link FakeFlowMat}, as its API would answer them.
+ */
+@AutoConfigureMockMvc
+class CrmIntegrationTest extends IntegrationTestSupport {
+    private static final String OWNER = "owner-user";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper mapper;
+    @Autowired private FakeFlowMat flowMat;
+    @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    void anOpportunityGoesFromLeadToAQuoteAndIsWon() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "prj-" + tag;
+        flowMat.project(project, OWNER);
+        String bakery = "bakery-" + tag;
+        String cafe = "cafe-" + tag;
+        String mill = "mill-" + tag;
+        flowMat.partner(project, bakery, "Bakery " + tag, true);
+        flowMat.partner(project, cafe, "Cafe " + tag, true);
+        flowMat.partner(project, mill, "Mill " + tag, false);
+        String viewer = "viewer-" + tag;
+        flowMat.member(project, viewer, "viewer");
+
+        // Contacts: a bad e-mail is refused; a change from an old version is refused; switched off, not removed.
+        call(OWNER, post("/crm-contacts"), contact(project, bakery, "Kim", "kim-at-bakery", null), 400);
+        call(OWNER, post("/crm-contacts"), contact(project, "no-such-partner", "Kim", null, null), 400);
+        JsonNode kim = call(OWNER, post("/crm-contacts"), contact(project, bakery, "Kim", "kim@bakery.test", null), 200);
+        assertEquals("Bakery " + tag, kim.path("partnerName").asText());
+        String kimPath = "/crm-contacts/" + kim.path("contactId").asText();
+        call(OWNER, put(kimPath), contact(project, bakery, "Kim Minji", "kim@bakery.test", 3L), 409);
+        JsonNode renamed = call(OWNER, put(kimPath), contact(project, bakery, "Kim Minji", "kim@bakery.test", 0L), 200);
+        assertEquals("Kim Minji", renamed.path("contactName").asText());
+        call(viewer, post("/crm-contacts"), contact(project, bakery, "Lee", null, null), 403);
+        Map<String, Object> off = contact(project, bakery, "Kim Minji", "kim@bakery.test", 1L);
+        off.put("active", false);
+        assertFalse(call(OWNER, put(kimPath), off, 200).path("active").asBoolean());
+        assertEquals(1, call(viewer, get("/crm-contacts").param("projectId", project).param("partnerId", bakery), null, 200).size());
+
+        // Opportunities: for customers only, numbered, lost needs a reason.
+        call(OWNER, post("/opportunities"), opportunity(project, mill, "Flour supply", null, "1000", null), 400);
+        call(OWNER, post("/opportunities"), opportunity(project, bakery, "Bread", null, "10.5", null), 400);
+        JsonNode opp = call(OWNER, post("/opportunities"), opportunity(project, bakery, "Weekly bread", null, "500000", null), 200);
+        assertEquals("OPP-0001", opp.path("opportunityNumber").asText());
+        assertEquals("lead", opp.path("stage").asText());
+        assertEquals(OWNER, opp.path("ownerId").asText());
+        String oppId = opp.path("opportunityId").asText();
+        String oppPath = "/opportunities/" + oppId;
+        call(OWNER, put(oppPath), opportunity(project, bakery, "Weekly bread", "lost", "500000", 0L), 400);
+        call(OWNER, put(oppPath), opportunity(project, bakery, "Weekly bread", "qualified", "480000", 5L), 409);
+        JsonNode qualified = call(OWNER, put(oppPath), opportunity(project, bakery, "Weekly bread", "qualified", "480000", 0L), 200);
+        assertEquals(1, qualified.path("version").asLong());
+
+        // Activities: a contact at another partner is refused; a next step shows in the follow-ups until done.
+        Map<String, Object> elsewhere = activity(project, cafe, kim.path("contactId").asText(), null, "Called");
+        call(OWNER, post("/crm-activities"), elsewhere, 400);
+        Map<String, Object> noKind = activity(project, bakery, null, null, "Called");
+        noKind.put("kind", "fax");
+        call(OWNER, post("/crm-activities"), noKind, 400);
+        Map<String, Object> call = activity(project, bakery, kim.path("contactId").asText(), oppId, "Asked for a price for 200 loaves a week");
+        call.put("nextStep", "Send the quote");
+        call.put("nextStepOn", LocalDate.now().plusDays(2).toString());
+        JsonNode logged = call(OWNER, post("/crm-activities"), call, 200);
+        assertEquals("Kim Minji", logged.path("contactName").asText());
+        assertEquals("OPP-0001", logged.path("opportunityNumber").asText());
+        assertEquals(1, call(viewer, get("/crm-follow-ups").param("projectId", project), null, 200).size());
+        call(OWNER, post("/crm-activities"), activity(project, bakery, null, null, "Visited the shop"), 200);
+        assertEquals(2, call(viewer, get("/crm-activities").param("projectId", project).param("partnerId", bakery), null, 200).size());
+        assertEquals(1, call(viewer, get("/crm-activities").param("projectId", project).param("opportunityId", oppId), null, 200).size());
+
+        // The quote it led to: another customer's is refused; the bakery's is linked once and moves it to proposal.
+        String cafeQuote = "so-cafe-" + tag;
+        String bakeryQuote = "so-bakery-" + tag;
+        flowMat.order(project, cafeQuote, "SO-0001", "quote", cafe);
+        flowMat.order(project, bakeryQuote, "SO-0002", "quote", bakery);
+        call(OWNER, post(oppPath + "/quote"), Map.of("salesOrderId", cafeQuote), 400);
+        call(OWNER, post(oppPath + "/quote"), Map.of("salesOrderId", "no-such-quote"), 400);
+        JsonNode linked = call(OWNER, post(oppPath + "/quote"), Map.of("salesOrderId", bakeryQuote), 200);
+        assertEquals("proposal", linked.path("stage").asText());
+        assertEquals("quote", linked.path("orderStatus").asText());
+        assertEquals("SO-0002", linked.path("orderNumber").asText());
+        assertEquals(bakeryQuote, call(OWNER, post(oppPath + "/quote"), Map.of("salesOrderId", bakeryQuote), 200).path("salesOrderId").asText());
+        JsonNode second = call(OWNER, post("/opportunities"), opportunity(project, bakery, "Cakes", null, null, null), 200);
+        assertEquals("OPP-0002", second.path("opportunityNumber").asText());
+        call(OWNER, post("/opportunities/" + second.path("opportunityId").asText() + "/quote"), Map.of("salesOrderId", bakeryQuote), 409);
+        call(OWNER, put(oppPath), opportunity(project, cafe, "Weekly bread", "proposal", "480000", linked.path("version").asLong()), 409);
+
+        // The quote is confirmed in FlowMat: the opportunity reads it so, and is closed as won.
+        flowMat.order(project, bakeryQuote, "SO-0002", "confirmed", bakery);
+        JsonNode now = call(viewer, get(oppPath), null, 200);
+        assertEquals("confirmed", now.path("orderStatus").asText());
+        JsonNode won = call(OWNER, put(oppPath), opportunity(project, bakery, "Weekly bread", "won", "480000", now.path("version").asLong()), 200);
+        assertEquals("won", won.path("stage").asText());
+        assertTrue(won.path("lostReason").isNull());
+        call(OWNER, post("/crm-activities/" + logged.path("activityId").asText() + "/done"), null, 200);
+        assertEquals(0, call(viewer, get("/crm-follow-ups").param("projectId", project), null, 200).size());
+        assertFalse(call(viewer, get("/opportunities").param("projectId", project).param("stage", "won"), null, 200).isEmpty());
+        assertEquals(2, call(viewer, get("/opportunities").param("projectId", project), null, 200).size());
+
+        // Refusals as FlowMat answers them: a stranger, no sign-in, an unknown project, unknown rows.
+        call("unrelated-user", get("/opportunities").param("projectId", project), null, 403);
+        call(null, get("/opportunities").param("projectId", project), null, 401);
+        call(OWNER, get("/opportunities").param("projectId", "no-such-project"), null, 404);
+        call(OWNER, get("/opportunities"), null, 400);
+        call(OWNER, get("/opportunities/no-such-opportunity"), null, 404);
+        call(OWNER, post("/crm-activities/no-such-activity/done"), null, 404);
+        mvc.perform(post("/opportunities").header("Authorization", "Bearer " + OWNER).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"expectedCloseOn\":\"not a date\"}")).andExpect(result -> assertEquals(400, result.getResponse().getStatus()));
+
+        // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
+        assertEquals(2, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "
+            + "and confrelid::regclass::text not in ('crm_contact', 'opportunity')", Integer.class));
+    }
+
+    private static Map<String, Object> contact(String project, String partner, String name, String email, Long expectedVersion) {
+        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "partnerId", partner, "contactName", name));
+        body.put("email", email);
+        body.put("jobTitle", "Buyer");
+        body.put("phone", "010-1234-5678");
+        body.put("expectedVersion", expectedVersion);
+        return body;
+    }
+
+    private static Map<String, Object> opportunity(String project, String partner, String title, String stage, String amount, Long version) {
+        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "partnerId", partner, "title", title));
+        body.put("stage", stage);
+        body.put("expectedAmount", amount == null ? null : new BigDecimal(amount));
+        body.put("expectedVersion", version);
+        if ("lost".equals(stage)) {
+            body.put("lostReason", null);
+        }
+        return body;
+    }
+
+    private static Map<String, Object> activity(String project, String partner, String contact, String opportunity, String summary) {
+        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "partnerId", partner, "kind", "call",
+            "happenedOn", LocalDate.now().toString(), "summary", summary));
+        body.put("contactId", contact);
+        body.put("opportunityId", opportunity);
+        return body;
+    }
+
+    private JsonNode call(String user, MockHttpServletRequestBuilder request, Object body, int expected) throws Exception {
+        if (user != null) request.header("Authorization", "Bearer " + user);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(body));
+        var response = mvc.perform(request).andReturn().getResponse();
+        String content = response.getContentAsString();
+        JsonNode parsed = content.isBlank() ? mapper.createObjectNode() : mapper.readTree(content);
+        assertEquals(expected, response.getStatus(), parsed.path("message").asText());
+        return parsed.path("data");
+    }
+}

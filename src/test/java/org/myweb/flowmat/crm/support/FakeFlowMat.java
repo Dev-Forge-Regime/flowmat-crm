@@ -1,0 +1,94 @@
+package org.myweb.flowmat.crm.support;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.myweb.flowmat.crm.flowmat.PartnerQuery;
+import org.myweb.flowmat.crm.flowmat.PartnerView;
+import org.myweb.flowmat.crm.flowmat.ProjectAccess;
+import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
+import org.myweb.flowmat.crm.flowmat.SalesOrderView;
+import org.myweb.flowmat.crm.flowmat.http.CallerToken;
+import org.myweb.flowmat.crm.global.BusinessException;
+import org.myweb.flowmat.crm.global.ErrorCode;
+
+/**
+ * FlowMat in memory, in place of its HTTP API: projects with members' roles, partners and sales orders. The bearer token is the
+ * user's id. It refuses as FlowMat does: 401 without a token, 404 for an unknown project, 403 for a non-member or too low a role.
+ */
+public class FakeFlowMat {
+    private static final Set<String> WRITE_ROLES = Set.of("owner", "editor");
+
+    private final Map<String, Map<String, String>> members = new ConcurrentHashMap<>();
+    private final Map<String, PartnerView> partnerRows = new ConcurrentHashMap<>();
+    private final Map<String, SalesOrderView> orders = new ConcurrentHashMap<>();
+
+    public void project(String projectId, String ownerId) {
+        members.computeIfAbsent(projectId, id -> new ConcurrentHashMap<>()).put(ownerId, "owner");
+    }
+
+    public void member(String projectId, String userId, String role) {
+        members.get(projectId).put(userId, role);
+    }
+
+    public void partner(String projectId, String partnerId, String name, boolean customer) {
+        partnerRows.put(partnerId, new PartnerView(partnerId, projectId, name, customer, true));
+    }
+
+    public void order(String projectId, String salesOrderId, String number, String status, String partnerId) {
+        orders.put(salesOrderId, new SalesOrderView(salesOrderId, projectId, number, status, partnerId));
+    }
+
+    private String role(String projectId) {
+        String user = projectAccess.requireCurrentUserId();
+        Map<String, String> roles = members.get(projectId);
+        if (roles == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        String role = roles.get(user);
+        if (role == null) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return role;
+    }
+
+    /** FlowMat's answers on who is signed in and what they may do. */
+    public final ProjectAccess projectAccess = new ProjectAccess() {
+        @Override
+        public String requireCurrentUserId() {
+            return CallerToken.current().map(header -> header.substring(7).trim())
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        }
+
+        @Override
+        public void requireProjectReadAccess(String projectId) {
+            role(projectId);
+        }
+
+        @Override
+        public void requireProjectWriteAccess(String projectId) {
+            if (!WRITE_ROLES.contains(role(projectId))) {
+                throw new BusinessException(ErrorCode.FORBIDDEN);
+            }
+        }
+    };
+
+    /** FlowMat's partners. */
+    public final PartnerQuery partners = new PartnerQuery() {
+        @Override
+        public Optional<PartnerView> find(String projectId, String partnerId) {
+            return Optional.ofNullable(partnerRows.get(partnerId)).filter(one -> one.projectId().equals(projectId));
+        }
+
+        @Override
+        public List<PartnerView> list(String projectId) {
+            return partnerRows.values().stream().filter(one -> one.projectId().equals(projectId)).toList();
+        }
+    };
+
+    /** FlowMat's sales orders. */
+    public final SalesOrderQuery salesOrders = (projectId, salesOrderId) ->
+        Optional.ofNullable(orders.get(salesOrderId)).filter(one -> one.projectId().equals(projectId));
+}

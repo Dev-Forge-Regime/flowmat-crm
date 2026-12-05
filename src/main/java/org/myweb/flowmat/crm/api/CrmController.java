@@ -1,0 +1,104 @@
+package org.myweb.flowmat.crm.api;
+
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
+import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
+import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
+import org.myweb.flowmat.crm.api.dto.request.QuoteLinkRequest;
+import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
+import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
+import org.myweb.flowmat.crm.application.CrmService;
+import org.myweb.flowmat.crm.global.ApiResponse;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Contacts, activities and opportunities (FlowMat ADR-060, CRM-lite). */
+@RestController
+@RequiredArgsConstructor
+public class CrmController {
+    private final CrmService crm;
+
+    @GetMapping("/crm-contacts")
+    public ApiResponse<List<CrmContactResponse>> contacts(@RequestParam(value = "projectId", required = false) String projectId,
+                                                          @RequestParam(value = "partnerId", required = false) String partnerId) {
+        return ApiResponse.ok(crm.contacts(projectId, partnerId));
+    }
+
+    @PostMapping("/crm-contacts")
+    public ApiResponse<CrmContactResponse> addContact(@RequestBody(required = false) CrmContactRequest request) {
+        return ApiResponse.ok(crm.addContact(request));
+    }
+
+    @PutMapping("/crm-contacts/{contactId}")
+    public ApiResponse<CrmContactResponse> changeContact(@PathVariable("contactId") String contactId,
+                                                         @RequestBody(required = false) CrmContactRequest request) {
+        return ApiResponse.ok(crm.changeContact(contactId, request));
+    }
+
+    @GetMapping("/crm-activities")
+    public ApiResponse<List<CrmActivityResponse>> activities(@RequestParam(value = "projectId", required = false) String projectId,
+                                                             @RequestParam(value = "partnerId", required = false) String partnerId,
+                                                             @RequestParam(value = "opportunityId", required = false) String opportunityId) {
+        return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId));
+    }
+
+    /** Next steps not done yet, earliest first (ADR-060 decision 6). */
+    @GetMapping("/crm-follow-ups")
+    public ApiResponse<List<CrmActivityResponse>> followUps(@RequestParam(value = "projectId", required = false) String projectId) {
+        return ApiResponse.ok(crm.followUps(projectId));
+    }
+
+    @PostMapping("/crm-activities")
+    public ApiResponse<CrmActivityResponse> log(@RequestBody(required = false) CrmActivityRequest request) {
+        return ApiResponse.ok(crm.log(request));
+    }
+
+    @PostMapping("/crm-activities/{activityId}/done")
+    public ApiResponse<CrmActivityResponse> done(@PathVariable("activityId") String activityId) {
+        return ApiResponse.ok(crm.done(activityId));
+    }
+
+    @GetMapping("/opportunities")
+    public ApiResponse<List<OpportunityResponse>> opportunities(@RequestParam(value = "projectId", required = false) String projectId,
+                                                                @RequestParam(value = "stage", required = false) String stage) {
+        return ApiResponse.ok(crm.opportunities(projectId, stage));
+    }
+
+    @GetMapping("/opportunities/{opportunityId}")
+    public ApiResponse<OpportunityResponse> opportunity(@PathVariable("opportunityId") String opportunityId) {
+        return ApiResponse.ok(crm.opportunity(opportunityId));
+    }
+
+    @PostMapping("/opportunities")
+    public ApiResponse<OpportunityResponse> open(@RequestBody(required = false) OpportunityRequest request) {
+        return ApiResponse.ok(crm.open(request));
+    }
+
+    @PutMapping("/opportunities/{opportunityId}")
+    public ApiResponse<OpportunityResponse> change(@PathVariable("opportunityId") String opportunityId,
+                                                   @RequestBody(required = false) OpportunityRequest request) {
+        return ApiResponse.ok(crm.change(opportunityId, request));
+    }
+
+    /** Links the quote the opportunity led to (ADR-060 decision 5). */
+    @PostMapping("/opportunities/{opportunityId}/quote")
+    public ApiResponse<OpportunityResponse> linkQuote(@PathVariable("opportunityId") String opportunityId,
+                                                      @RequestBody(required = false) QuoteLinkRequest request) {
+        return ApiResponse.ok(crm.linkQuote(opportunityId, request == null ? null : request.salesOrderId()));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> invalidBody(HttpMessageNotReadableException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("Send it as JSON; dates are like 2026-12-01 and amounts are numbers."));
+    }
+}

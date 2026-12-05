@@ -1,0 +1,36 @@
+# Settings come from the environment (.env.example shows their shape). There is no default database: the service must be pointed at
+# its own one, never at FlowMat's (docs/adr/ADR-001-extract-crm-from-flowmat.md).
+spring:
+  application:
+    name: flowmat-crm
+  # The code and its JSON contract are on Jackson 2, as in FlowMat (FlowMat ADR-044).
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  datasource:
+    url: ${CRM_DB_URL}
+    username: ${CRM_DB_USERNAME}
+    password: ${CRM_DB_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+
+server:
+  port: ${CRM_PORT:8081}
+
+# FlowMat's public API, which this service asks who the caller is and about projects, partners and quotes.
+flowmat:
+  api:
+    base-url: ${FLOWMAT_API_BASE_URL}
+    connect-timeout: ${FLOWMAT_API_CONNECT_TIMEOUT:2s}
+    read-timeout: ${FLOWMAT_API_READ_TIMEOUT:5s}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

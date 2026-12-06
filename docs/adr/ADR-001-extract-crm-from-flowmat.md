@@ -4,6 +4,8 @@
 
 ## 상태
 
+> **리허설이다.** FlowMat ADR-079의 C4(이전·독립 배포) 전에는 운영에 쓰지 않는다. 살아 있는 사본은 FlowMat의 `crm` 하나다(ADR-079 결정 12).
+
 **Accepted (2026-12-05).** 코드·스키마·데이터 이전 도구를 이 저장소로 옮겼다. **전환(cutover)은 하지 않았다.** FlowMat은 지금도 자기 `crm` 모듈로 CRM 화면을 서비스한다. 운영 DB의 데이터 이전과 라우팅 전환은 사람이 정확한 대상을 확인하고 따로 승인한 뒤 [이전 절차](../migration.md)대로 한다.
 
 근거 문서(FlowMat 저장소): ADR-049(한 제품 안에서 뗄 수 있게 만들고, 신호가 오면 뗀다), ADR-060(CRM-lite), ADR-059(에디션), `modules.yml`의 `crm` 항목, `docs/architecture/extraction-candidates.md`.

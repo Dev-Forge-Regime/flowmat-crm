@@ -2,7 +2,7 @@
 
 결정과 전환 순서는 [ADR-001](adr/ADR-001-extract-crm-from-flowmat.md) §4에 있다. 이 문서는 명령과 되돌리는 법이다.
 
-> **운영 DB와 FlowMat 개발 DB(5434)에 붙는 일은 사람이 정확한 대상을 확인하고 승인한 뒤에만 한다.** 에이전트와 CI는 Testcontainers의 버리는 DB만 쓴다(`MigrationRehearsalTest`). 운영 FlowMat DB에는 읽기 전용 계정으로만 붙는다.
+> **운영 DB와 FlowMat 개발 DB(5434)에 붙는 일은 사람이 정확한 대상을 확인하고 승인한 뒤에만 한다.** 테스트와 CI는 Testcontainers의 버리는 DB만 쓴다(`MigrationRehearsalTest`). 운영 FlowMat DB에는 읽기 전용 계정으로만 붙는다.
 
 ## 1. 옮기는 것
 

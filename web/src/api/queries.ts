@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -105,6 +105,13 @@ export function useDealActivities(projectId: string, opportunityId: string) {
 export function useFollowUps(projectId: string) {
   return useQuery({
     queryKey: ['crm', projectId, 'follow-ups'], queryFn: () => call<Activity[]>('GET', withQuery('/crm-follow-ups', { projectId })),
+  })
+}
+
+/** @param text what to look for; nothing is asked for with fewer than two characters */
+export function useSearch(projectId: string, text: string) {
+  return useQuery({
+    enabled: text.length >= 2, queryKey: ['crm', projectId, 'search', text], queryFn: () => call<Found>('GET', withQuery('/crm-search', { projectId, q: text })),
   })
 }
 

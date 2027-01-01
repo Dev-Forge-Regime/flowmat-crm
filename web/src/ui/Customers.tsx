@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCustomers, useSaveCustomer, useSettings } from '../api/queries'
 import type { Customer } from '../api/types'
 import { businessNumberProblem, sameNumber } from '../model/businessNumber'
@@ -17,8 +17,10 @@ export function Customers() {
 
 function List({ projectId }: { projectId: string }) {
   const customers = useCustomers(projectId)
-  const [text, setText] = useState('')
-  const [off, setOff] = useState(false)
+  // The search links here with a name, and says when it is a switched-off one.
+  const [asked] = useSearchParams()
+  const [text, setText] = useState(asked.get('q') ?? '')
+  const [off, setOff] = useState(asked.has('off'))
   const [editing, setEditing] = useState<Customer | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()

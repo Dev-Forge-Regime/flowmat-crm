@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useContacts, usePartners, useSaveContact } from '../api/queries'
 import type { Contact } from '../api/types'
 import { CONTACT_COLUMNS } from '../model/csv'
@@ -10,8 +10,10 @@ import { ImportDialog } from './ImportDialog'
 export function Contacts() {
   const { projectId = '' } = useParams()
   const contacts = useContacts(projectId)
-  const [text, setText] = useState('')
-  const [off, setOff] = useState(false)
+  // The search links here with a name, and says when it is a switched-off one.
+  const [asked] = useSearchParams()
+  const [text, setText] = useState(asked.get('q') ?? '')
+  const [off, setOff] = useState(asked.has('off'))
   const [editing, setEditing] = useState<Contact | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()

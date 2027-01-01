@@ -66,6 +66,7 @@ npm run dev                       # http://localhost:5175. CRM은 8081, FlowMat�
 ```
 
 - 다른 주소는 `CRM_API_TARGET`, `FLOWMAT_API_TARGET`으로 준다. 지을 때 `VITE_FLOWMAT_URL`은 로그인과 견적을 여는 FlowMat 화면의 주소다(없으면 같은 출처).
+- FlowMat의 화면과 한 출처에 둘 때는 `CRM_WEB_BASE=/crm/`로 짓는다. 진짜 FlowMat에 붙여 보는 법은 [docs/real-flowmat.md](docs/real-flowmat.md)에 있다.
 - FlowMat 없이 보려면 `node dev/fake-flowmat.mjs`를 8080에 띄우고, 브라우저 쿠키 `fake_user=owner`를 넣는다. 가짜 자료만 있다.
 
 ## 검사

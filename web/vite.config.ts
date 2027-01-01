@@ -12,6 +12,8 @@ const proxy = {
 }
 
 export default defineConfig({
+  // Where the screens live. FlowMat's own take / of the origin they share, so there these are built for a path such as /crm/.
+  base: process.env.CRM_WEB_BASE ?? '/',
   plugins: [react()],
   server: { port: 5175, proxy },
   preview: { port: 4175, proxy },

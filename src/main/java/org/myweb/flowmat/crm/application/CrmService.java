@@ -59,6 +59,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>FlowMat is asked over HTTP, so never inside a transaction: each write asks first (who, may they, which partner, items or quote),
  * then opens a short transaction that locks the row and checks again what may have changed meanwhile, and words its answer after it.
+ * The names the answer needs are asked for before saving too, and the adapters remember them for the request: asked for after, a FlowMat that
+ * went away meanwhile would turn a save into a failure, and the person would save again.
  */
 @Service
 @RequiredArgsConstructor
@@ -105,6 +107,7 @@ public class CrmService {
         String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
+        partnerNames(project);
         CrmContact saved = contacts.saveAndFlush(newContact(project, partner, request, user.requireId()));
         return contact(saved, partnerNames(project));
     }
@@ -131,6 +134,7 @@ public class CrmService {
             throw Fields.bad("Send the contact.");
         }
         String userId = user.requireId();
+        partnerNames(opened.getProjectId());
         CrmContact saved = transaction.execute(status -> {
             CrmContact contact = contacts.findForUpdate(contactId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             if (request.expectedVersion() == null || request.expectedVersion() != contact.getVersion()) {
@@ -195,6 +199,7 @@ public class CrmService {
         access.requireProjectWriteAccess(project);
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         CrmActivity made = activity(project, partner, request, request.opportunityId(), user.requireId());
+        partnerNames(project);
         return activityResponses(project, List.of(activities.saveAndFlush(made))).get(0);
     }
 
@@ -292,6 +297,7 @@ public class CrmService {
         if (activity.getNextStep() == null) {
             throw conflict("This activity has no next step.");
         }
+        partnerNames(activity.getProjectId());
         return activity;
     }
 
@@ -340,6 +346,7 @@ public class CrmService {
         opportunity.setCreatedAt(now());
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         Map<String, ItemView> known = itemsOf(project, request);
+        partnerNames(project);
         transaction.executeWithoutResult(status -> {
             List<OpportunityLine> built = fill(opportunity, request, true, partner, known);
             opportunities.lockKey(KEY + project);
@@ -363,6 +370,7 @@ public class CrmService {
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         Map<String, ItemView> known = itemsOf(project, request);
         String owner = owner(project, request, opened.getOwnerId());
+        askForAnswer(opened);
         Opportunity saved = transaction.execute(status -> {
             Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             requireVersion(opportunity, request);
@@ -393,6 +401,15 @@ public class CrmService {
             throw Fields.bad("Choose a member of this project as the owner.");
         }
         return wanted;
+    }
+
+    /** Asks FlowMat for what the answer says of this deal, before it is saved (see the class). */
+    private void askForAnswer(Opportunity opened) {
+        partnerNames(opened.getProjectId());
+        lineResponses(opened.getProjectId(), List.of(opened.getOpportunityId()));
+        if (opened.getSalesOrderId() != null) {
+            salesOrders.find(opened.getProjectId(), opened.getSalesOrderId());
+        }
     }
 
     private static void requireVersion(Opportunity opportunity, OpportunityRequest request) {
@@ -460,6 +477,7 @@ public class CrmService {
         String userId = user.requireId();
         SalesOrderView order = salesOrders.find(opened.getProjectId(), orderId)
             .orElseThrow(() -> Fields.bad("Choose a quote of this project."));
+        askForAnswer(opened);
         Opportunity saved = transaction.execute(status -> {
             Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             if (alreadyLinked(opportunity, orderId)) {

@@ -26,7 +26,8 @@ focusManager.setEventListener((heard) => {
 
 const client = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 10_000, retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500) },
+    // Only an answer that never came is asked for again by itself. A service that answered has waited for FlowMat already.
+    queries: { staleTime: 10_000, retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status > 0) },
   },
 })
 
@@ -44,7 +45,7 @@ const router = createBrowserRouter([
     ] },
     { path: '*', element: <main className="page"><h1>없는 화면입니다</h1><Link to="/">처음으로</Link></main> },
   ] },
-])
+], { basename: import.meta.env.BASE_URL })
 
 export function App() {
   return <QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>
@@ -75,7 +76,7 @@ function Header({ children }: { children?: React.ReactNode }) {
       <select value={theme} onChange={(event) => { const next = event.target.value as Theme; applyTheme(next); setTheme(next) }}>
         <option value="system">기기 설정</option><option value="light">밝게</option><option value="dark">어둡게</option>
       </select></label>
-    <button type="button" className="quiet" onClick={() => session.signOut().then(() => { client.clear(); window.location.assign('/') })}>로그아웃</button>
+    <button type="button" className="quiet" onClick={() => session.signOut().then(() => { client.clear(); window.location.assign(import.meta.env.BASE_URL) })}>로그아웃</button>
   </header>
 }
 

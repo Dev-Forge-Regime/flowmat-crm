@@ -14,6 +14,7 @@
    - 1000px보다 좁으면 보드는 한 단계씩 보인다. 가로로 미는 보드는 쓰지 않는다.
    - 문구는 한국어다. 서버의 영어 메시지는 `api/messages.ts`가 옮기고, 모르는 것은 원문을 함께 보인다.
 3. **한 출처로 띄운다.** 화면은 모두 `/api`로 부른다. 프록시가 `/api/crm-*`와 `/api/opportunities*`는 이 서비스로(`/api`를 떼고), 나머지는 FlowMat으로 보낸다. ADR-001 결정 4의 6단계와 같은 모양이라 CORS가 필요 없다. 개발과 시험에서는 Vite가 프록시다.
+   - (2027-01-01) FlowMat의 화면도 같은 출처의 `/`를 쓴다. 그래서 그 출처에서는 CRM의 화면을 `/crm/` 같은 경로로 짓는다: `CRM_WEB_BASE=/crm/ npm run build`.
 4. **로그인은 새로 만들지 않는다.** 화면은 `SessionSource`만 안다. 지금 구현은 브라우저에 있는 FlowMat의 refresh 쿠키로 access token을 받아 메모리에 둔다. 로그인 화면은 FlowMat의 것을 연다. 나중에 OIDC 구현으로 바꿔 끼운다.
    - refresh 쿠키는 한 번만 쓸 수 있다. 같은 출처의 FlowMat 탭과 겹치지 않게 같은 이름의 Web Lock을 쓴다.
    - 그래서 지금은 화면을 FlowMat과 같은 호스트에 띄워야 한다.

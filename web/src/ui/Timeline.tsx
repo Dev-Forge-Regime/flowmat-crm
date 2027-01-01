@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAddActivity, useContacts, useDealActivities, useDealChanges } from '../api/queries'
+import { useAddActivity, useContacts, useDealActivities, useDealChanges, useNameOf } from '../api/queries'
 import type { Activity, Deal, Kind } from '../api/types'
 import { changeText, KIND_NAMES, KINDS, pastOf, timesPutOff } from '../model/deal'
 import { day, groupBy, month, today } from '../model/format'
@@ -9,6 +9,7 @@ import { Step } from './Step'
 /** What to do next on a deal, and what happened, by month with the newest first. */
 export function Timeline({ projectId, deal }: { projectId: string; deal: Deal }) {
   const activities = useDealActivities(projectId, deal.opportunityId)
+  const nameOf = useNameOf(projectId)
   const changes = useDealChanges(projectId, deal.opportunityId)
   const rows = activities.data ?? []
   const putOff = timesPutOff(changes.data ?? [])
@@ -25,7 +26,7 @@ export function Timeline({ projectId, deal }: { projectId: string; deal: Deal })
       {rows.length === 0 && <p className="hint">아직 적은 연락이 없습니다.</p>}
       {groupBy(pastOf(rows, changes.data ?? []), (one) => month(one.on)).map(([name, ones]) => <section key={name} aria-label={name}>
         <h4>{name}</h4><ul className="plain timeline">{ones.map((one) => 'change' in one
-          ? <li key={`${one.at}${one.change.field}`} className="hint">{changeText(one.change)} · {day(one.on)} · {one.change.changedBy}</li>
+          ? <li key={`${one.at}${one.change.field}`} className="hint">{changeText(one.change, nameOf)} · {day(one.on)} · {nameOf(one.change.changedBy)}</li>
           : <Past key={one.activity.activityId} activity={one.activity} />)}</ul></section>)}
     </>}
   </section>

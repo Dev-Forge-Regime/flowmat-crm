@@ -54,8 +54,8 @@ it("finds each deal's earliest next step", () => {
 
 it('tells what changed among what happened', () => {
   const change = (field: DealChange['field'], from: string | null, to: string | null, changedAt = '2027-01-05T03:00:00Z') => ({ field, from, to, changedBy: 'u', changedAt })
-  expect([change('stage', 'lead', 'won'), change('amount', null, '1500'), change('owner', 'kim', 'lee')].map(changeText))
-    .toEqual(['단계: 발굴 → 수주', '예상 금액: 없음 → 1,500원', '맡은 사람: kim → lee'])
+  expect([change('stage', 'lead', 'won'), change('amount', null, '1500'), change('owner', 'kim', 'lee')].map((one) => changeText(one, (id) => id === 'lee' ? '이도윤' : id)))
+    .toEqual(['단계: 발굴 → 수주', '예상 금액: 없음 → 1,500원', '맡은 사람: kim → 이도윤'])
   expect(timesPutOff([change('closeOn', '2027-01-01', '2027-02-01'), change('closeOn', '2027-02-01', '2027-01-20'), change('closeOn', null, '2027-01-01'),
     change('amount', '1', '2')])).toBe(1)
   const met = (happenedOn: string, createdAt: string) => ({ happenedOn, createdAt }) as Activity

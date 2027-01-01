@@ -49,9 +49,9 @@ export function nextSteps(followUps: Activity[]): Map<string, Activity> {
 const CHANGED = { stage: '단계', amount: '예상 금액', closeOn: '예상 마감', owner: '맡은 사람' }
 
 /** "예상 금액: 1,000원 → 1,500원" */
-export function changeText(change: DealChange): string {
+export function changeText(change: DealChange, nameOf: (userId: string) => string): string {
   const say = (value: string | null) => value === null ? '없음' : change.field === 'stage' ? STAGE_NAMES[value as Stage] ?? value
-    : change.field === 'amount' ? won(Number(value)) : change.field === 'closeOn' ? day(value) : value
+    : change.field === 'amount' ? won(Number(value)) : change.field === 'closeOn' ? day(value) : nameOf(value)
   return `${CHANGED[change.field]}: ${say(change.from)} → ${say(change.to)}`
 }
 

@@ -19,10 +19,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.myweb.flowmat.crm.local.CrmMaster;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -66,9 +68,10 @@ class HttpAdaptersTest {
 
     @Test
     void projectAccessAsksFlowMatAsTheCallerAndRemembersForTheRequest() {
-        HttpProjectAccess access = new HttpProjectAccess(client);
-        assertEquals("kim", access.requireCurrentUserId());
-        assertEquals("kim", access.requireCurrentUserId());
+        HttpProjectAccess access = access(CrmMaster.ERP);
+        FlowMatCurrentUser user = new FlowMatCurrentUser(client);
+        assertEquals("kim", user.requireId());
+        assertEquals("kim", user.requireId());
         access.requireProjectWriteAccess("p1");
         access.requireProjectReadAccess("p1");
         assertEquals(List.of("/users/me", "/projects/p1/edition", "/project-members?projectId=p1"), asked);
@@ -78,7 +81,7 @@ class HttpAdaptersTest {
     @Test
     void aViewerReadsButDoesNotWrite() {
         answers.put("/project-members?projectId=p1", ok("[{\"userId\":\"kim\",\"projectRole\":\"viewer\"}]"));
-        HttpProjectAccess access = new HttpProjectAccess(client);
+        HttpProjectAccess access = access(CrmMaster.ERP);
         access.requireProjectReadAccess("p1");
         assertEquals(ErrorCode.FORBIDDEN, refusal(() -> access.requireProjectWriteAccess("p1")).getErrorCode());
     }
@@ -86,28 +89,30 @@ class HttpAdaptersTest {
     @Test
     void aProjectWhoseEditionLeavesOutErpIsRefused() {
         answers.put("/projects/p4/edition", ok("{\"projectId\":\"p4\",\"erp\":false,\"mes\":true,\"flow\":true}"));
-        BusinessException refused = refusal(() -> new HttpProjectAccess(client).requireProjectReadAccess("p4"));
+        BusinessException refused = refusal(() -> access(CrmMaster.ERP).requireProjectReadAccess("p4"));
         assertEquals(ErrorCode.FORBIDDEN, refused.getErrorCode());
         assertTrue(refused.getMessage().contains("leaves out ERP"));
+        // Standing alone, the service needs the project but not its ERP.
+        access(CrmMaster.LOCAL).requireProjectReadAccess("p4");
     }
 
     @Test
     void flowMatsRefusalsComeBackWithTheirMessages() {
         answers.put("/projects/p2/edition", new Answer(403, "{\"success\":false,\"data\":null,\"message\":\"Not a member of this project.\"}"));
         answers.put("/projects/p3/edition", new Answer(404, "{\"success\":false,\"data\":null,\"message\":null}"));
-        HttpProjectAccess access = new HttpProjectAccess(client);
+        HttpProjectAccess access = access(CrmMaster.ERP);
         BusinessException forbidden = refusal(() -> access.requireProjectReadAccess("p2"));
         assertEquals(ErrorCode.FORBIDDEN, forbidden.getErrorCode());
         assertEquals("Not a member of this project.", forbidden.getMessage());
         assertEquals(ErrorCode.NOT_FOUND, refusal(() -> access.requireProjectReadAccess("p3")).getErrorCode());
         answers.put("/users/me", new Answer(401, "{\"success\":false,\"message\":\"Sign in again.\"}"));
-        assertEquals(ErrorCode.UNAUTHORIZED, refusal(access::requireCurrentUserId).getErrorCode());
+        assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> new FlowMatCurrentUser(client).requireId()).getErrorCode());
     }
 
     @Test
     void withoutASignInNothingIsAsked() {
         signIn(null);
-        assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> new HttpProjectAccess(client).requireProjectReadAccess("p1")).getErrorCode());
+        assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> access(CrmMaster.ERP).requireProjectReadAccess("p1")).getErrorCode());
         RequestContextHolder.resetRequestAttributes();
         assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> client.get("/users/me")).getErrorCode());
         assertTrue(asked.isEmpty());
@@ -116,7 +121,7 @@ class HttpAdaptersTest {
     @Test
     void aFailingOrSilentFlowMatIsABadGateway() throws IOException {
         answers.put("/projects/p1/edition", new Answer(500, "{\"success\":false}"));
-        assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> new HttpProjectAccess(client).requireProjectReadAccess("p1")).getErrorCode());
+        assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> access(CrmMaster.ERP).requireProjectReadAccess("p1")).getErrorCode());
         answers.put("/users/me", new Answer(200, "<html>a proxy page</html>"));
         assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> client.get("/users/me")).getErrorCode());
         answers.put("/users/me", new Answer(200, "{\"success\":true}"));
@@ -177,6 +182,16 @@ class HttpAdaptersTest {
         assertTrue(orders.find("p1", "s2").isEmpty());
         assertTrue(orders.find("p1", "s3").isEmpty());
         assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> orders.find("p1", "s4")).getErrorCode());
+    }
+
+    @Test
+    void theCallersProjectsAreListed() {
+        answers.put("/projects", ok("[{\"projectId\":\"p1\",\"projectName\":\"Plant\",\"projectStatus\":\"active\"}]"));
+        assertEquals(List.of(new ProjectView("p1", "Plant")), access(CrmMaster.ERP).projects());
+    }
+
+    private HttpProjectAccess access(String master) {
+        return new HttpProjectAccess(client, new FlowMatCurrentUser(client), new CrmMaster(master));
     }
 
     private FlowMatClient client(String baseUrl) {

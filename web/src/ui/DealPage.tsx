@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
-import { useChangeDeal, useDeal, useItems, usePartners } from '../api/queries'
+import { useChangeDeal, useDeal, useItems, usePartners, useSettings } from '../api/queries'
 import { FLOWMAT_URL } from '../api/session'
 import type { Deal, Stage } from '../api/types'
 import { EMPTY_LINE, isOpen, lineForms, ORDER_NAMES, parseLines, parsePercent, parseWon, STAGE_NAMES, STAGES } from '../model/deal'
@@ -20,6 +20,7 @@ export function DealPage() {
 }
 
 function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
+  const erp = useSettings().data?.master === 'erp'
   const change = useChangeDeal(projectId)
   const [losing, setLosing] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -47,7 +48,8 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
     {deal.orderNumber ? <p>견적 {deal.orderNumber} · {deal.orderStatus && ORDER_NAMES[deal.orderStatus]}
       {(deal.orderStatus === 'confirmed' || deal.orderStatus === 'closed') && isOpen(deal.stage) && <> — 확정된 견적입니다.{' '}
         <button type="button" disabled={dirty || change.isPending} onClick={() => move('won')}>수주로 닫기</button></>}</p>
-      : isOpen(deal.stage) && <p><a href={quote}>FlowMat에서 견적 쓰기</a></p>}
+      : erp && isOpen(deal.stage) && <p><a href={quote}>FlowMat에서 견적 쓰기</a>
+        {deal.lines.length > 0 && <span className="hint"> 품목 {deal.lines.length}줄은 넘어가지 않습니다. 견적에서 다시 적으세요.</span>}</p>}
     <div className="split">
       <Timeline projectId={projectId} deal={deal} />
       <section aria-labelledby="deal-info"><h2 id="deal-info">기회 정보</h2>
@@ -69,6 +71,7 @@ function formOf(deal: Deal) {
 function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal: Deal; dirty: boolean; onDirty: (dirty: boolean) => void }) {
   const partners = usePartners(projectId)
   const items = useItems(projectId)
+  const erp = useSettings().data?.master === 'erp'
   const change = useChangeDeal(projectId)
   const [form, setForm] = useState(() => formOf(deal))
   const [problem, setProblem] = useState<string | null>(null)
@@ -106,7 +109,7 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
       <label>확률(%)<input inputMode="numeric" value={form.probability} onChange={(event) => set({ probability: event.target.value })} /></label>
       <label>예상 마감<input type="date" value={form.closeOn} onChange={(event) => set({ closeOn: event.target.value })} /></label>
     </div>
-    <fieldset><legend>품목</legend>
+    {erp && <fieldset><legend>품목</legend>
       {items.isError && <Failure error={items.error} retry={() => items.refetch()} />}
       {form.lines.map((line, at) => <div key={at} role="group" aria-label={`품목 ${at + 1}`} className="line">
         <label>품목<select value={line.itemId} onChange={(event) => setLine(at, { itemId: event.target.value })}>
@@ -120,7 +123,7 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
       </div>)}
       {total !== null && <p className="hint">합계 {number(total)}원. 예상 금액은 이 합계를 원 단위로 반올림한 값입니다.</p>}
       <button type="button" disabled={form.lines.length >= 200} onClick={() => set({ lines: [...form.lines, EMPTY_LINE] })}>품목 더하기</button>
-    </fieldset>
+    </fieldset>}
     <label>메모<textarea rows={3} maxLength={500} value={form.note} onChange={(event) => set({ note: event.target.value })} /></label>
     <Problem text={problem ?? (change.isError ? messageOf(change.error) : null)} />
     <p className="row end">

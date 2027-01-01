@@ -11,7 +11,9 @@ import org.myweb.flowmat.crm.flowmat.ItemQuery;
 import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
-import org.myweb.flowmat.crm.flowmat.ProjectAccess;
+import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.ProjectAccess;
+import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
 import org.myweb.flowmat.crm.flowmat.SalesOrderView;
 import org.myweb.flowmat.crm.flowmat.http.CallerToken;
@@ -56,7 +58,7 @@ public class FakeFlowMat {
     }
 
     private String role(String projectId) {
-        String user = projectAccess.requireCurrentUserId();
+        String user = currentUser.requireId();
         Map<String, String> roles = members.get(projectId);
         if (roles == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -69,11 +71,15 @@ public class FakeFlowMat {
     }
 
     /** FlowMat's answers on who is signed in and what they may do. */
+    public final CurrentUser currentUser = () -> CallerToken.current().map(header -> header.substring(7).trim())
+        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+
     public final ProjectAccess projectAccess = new ProjectAccess() {
         @Override
-        public String requireCurrentUserId() {
-            return CallerToken.current().map(header -> header.substring(7).trim())
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        public List<ProjectView> projects() {
+            String user = currentUser.requireId();
+            return members.entrySet().stream().filter(one -> one.getValue().containsKey(user))
+                .map(one -> new ProjectView(one.getKey(), one.getKey())).toList();
         }
 
         @Override

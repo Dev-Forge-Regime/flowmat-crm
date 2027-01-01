@@ -1,6 +1,6 @@
 /** The service answers in English, as FlowMat does; what a person can meet on these screens is said in Korean here. */
 const KNOWN: [RegExp, string][] = [
-  [/^The (opportunity|contact) changed since/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
+  [/^The (opportunity|contact|customer) changed since/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
   [/^This record was changed/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 확인하고 다시 하세요.'],
   [/^Project write access/, '이 프로젝트를 고칠 권한이 없습니다. 보기만 할 수 있습니다.'],
   [/edition leaves out ERP/, '이 프로젝트는 영업 관리를 켜지 않았습니다. 프로젝트 소유자가 설정에서 켤 수 있습니다.'],
@@ -9,6 +9,10 @@ const KNOWN: [RegExp, string][] = [
   [/^(.+) has a quote for its customer/, '견적이 이어진 기회라 고객을 바꿀 수 없습니다.'],
   [/^(.+) is not a customer/, '고객으로 표시된 거래처만 고를 수 있습니다.'],
   [/^Line (\d+): choose an item/, '$1번째 줄의 품목을 이 프로젝트에서 찾지 못했습니다. 다시 고르세요.'],
+  [/^(.+) is already a customer/, '$1: 이미 있는 고객입니다. 꺼져 있으면 목록에서 켜세요.'],
+  [/^businessNumber is ten digits/, '사업자번호는 숫자 열 자리입니다.'],
+  [/does not pass its check digit/, '사업자번호가 맞지 않습니다. 사업자등록증과 대조하세요.'],
+  [/^Customers are kept in the ERP/, '고객은 ERP에서 고칩니다.'],
   [/^Choose a contact at/, '그 고객의 담당자를 고르세요.'],
 ]
 

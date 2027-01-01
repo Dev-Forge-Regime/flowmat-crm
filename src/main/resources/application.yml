@@ -22,6 +22,11 @@ spring:
 server:
   port: ${CRM_PORT:8081}
 
+# Where customers come from: erp (partners, items and quotes of FlowMat's ERP, by id) or local (this service's own short records,
+# without an ERP). docs/adr/ADR-003-standalone.md
+crm:
+  master: ${CRM_MASTER:erp}
+
 # FlowMat's public API, which this service asks who the caller is and about projects, partners and quotes.
 flowmat:
   api:

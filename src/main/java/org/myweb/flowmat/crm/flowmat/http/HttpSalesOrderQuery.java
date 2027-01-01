@@ -7,10 +7,13 @@ import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
 import org.myweb.flowmat.crm.flowmat.SalesOrderView;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.myweb.flowmat.crm.local.CrmMaster;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Sales orders from FlowMat's {@code GET /sales-orders/{id}}. */
 @Component
+@ConditionalOnProperty(name = "crm.master", havingValue = CrmMaster.ERP, matchIfMissing = true)
 @RequiredArgsConstructor
 public class HttpSalesOrderQuery implements SalesOrderQuery {
     private final FlowMatClient flowMat;

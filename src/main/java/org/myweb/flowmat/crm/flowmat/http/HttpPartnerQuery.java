@@ -9,10 +9,13 @@ import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.myweb.flowmat.crm.local.CrmMaster;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Partners from FlowMat's {@code GET /partners/{id}} and {@code GET /partners?projectId=&includeInactive=true}. */
 @Component
+@ConditionalOnProperty(name = "crm.master", havingValue = CrmMaster.ERP, matchIfMissing = true)
 @RequiredArgsConstructor
 public class HttpPartnerQuery implements PartnerQuery {
     private final FlowMatClient flowMat;

@@ -1,15 +1,27 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createBrowserRouter, Link, Navigate, NavLink, Outlet, RouterProvider, useParams } from 'react-router-dom'
 import { ApiError } from './api/http'
-import { useProjects } from './api/queries'
+import { useProjects, useSettings } from './api/queries'
 import { session } from './api/session'
 import { Board } from './ui/Board'
 import { Failure, Loading } from './ui/common'
 import { Contacts } from './ui/Contacts'
+import { Customers } from './ui/Customers'
 import { DealPage } from './ui/DealPage'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
+
+// Coming back from another window counts as well as from another tab; on its own the library hears only the tab.
+focusManager.setEventListener((heard) => {
+  const back = () => heard()
+  window.addEventListener('visibilitychange', back)
+  window.addEventListener('focus', back)
+  return () => {
+    window.removeEventListener('visibilitychange', back)
+    window.removeEventListener('focus', back)
+  }
+})
 
 const client = new QueryClient({
   defaultOptions: {
@@ -25,6 +37,7 @@ const router = createBrowserRouter([
       { path: 'board', element: <Board /> },
       { path: 'deals/:dealId', element: <DealPage /> },
       { path: 'contacts', element: <Contacts /> },
+      { path: 'customers', element: <Customers /> },
       { path: 'today', element: <Today /> },
     ] },
     { path: '*', element: <main className="page"><h1>없는 화면입니다</h1><Link to="/">처음으로</Link></main> },
@@ -78,9 +91,11 @@ function Projects() {
 
 function ProjectFrame() {
   const { projectId = '' } = useParams()
+  const local = useSettings().data?.master === 'local'
   const name = useProjects().data?.find((one) => one.projectId === projectId)?.projectName
   return <><Header>
     <Link className="brand" to="/">{name ?? '영업 관리'}</Link>
-    <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="contacts">담당자</NavLink></nav>
+    <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="contacts">담당자</NavLink>
+      {local && <NavLink to="customers">고객</NavLink>}</nav>
   </Header><Outlet key={projectId} /></>
 }

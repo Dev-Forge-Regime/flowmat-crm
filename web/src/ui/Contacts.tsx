@@ -44,7 +44,7 @@ function ContactForm({ projectId, of, onClose }: { projectId: string; of: Contac
   return <Dialog title={of ? '담당자 고치기' : '담당자 더하기'} onClose={onClose}>
     <form className="stack" onSubmit={(event) => {
       event.preventDefault()
-      if (!form.partnerId) return setProblem('거래처를 고르세요.')
+      if (!form.partnerId) return setProblem('고객이나 거래처를 고르세요.')
       if (!form.contactName.trim()) return setProblem('이름을 적으세요.')
       setProblem(null)
       const text = (value: string) => value.trim() || null

@@ -132,9 +132,10 @@ export interface Customer {
 
 export type CustomerInput = Pick<Customer, 'customerName' | 'businessNumber' | 'phone' | 'email' | 'active'>
 
-/** FlowMat gives no names, so a member is shown by the id they sign in with. */
+/** userName is null while FlowMat's member list does not say it; the id is shown then. */
 export interface Member {
   userId: string
+  userName: string | null
   role: string
 }
 

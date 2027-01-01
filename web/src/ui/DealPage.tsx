@@ -106,7 +106,7 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
     </select></label>
     <label>맡은 사람<select value={form.ownerId} onChange={(event) => set({ ownerId: event.target.value })}>
       {!members.some((one) => one.userId === form.ownerId) && <option value={form.ownerId}>{form.ownerId ? `${form.ownerId} (구성원 아님)` : '정하지 않음'}</option>}
-      {members.map((one) => <option key={one.userId} value={one.userId}>{one.userId}{one.userId === settings?.userId ? ' (나)' : ''}</option>)}
+      {members.map((one) => <option key={one.userId} value={one.userId}>{one.userName || one.userId}{one.userId === settings?.userId ? ' (나)' : ''}</option>)}
     </select></label>
     <label>제목<input value={form.title} maxLength={100} onChange={(event) => set({ title: event.target.value })} /></label>
     <div className="fields">

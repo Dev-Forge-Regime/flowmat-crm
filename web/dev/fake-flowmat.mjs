@@ -4,6 +4,8 @@
 import { createServer } from 'node:http'
 
 const port = Number(process.env.FAKE_FLOWMAT_PORT ?? 8080)
+// The viewer has no name, as on a FlowMat whose member list does not say names yet.
+const NAMES = { owner: '김하늘', editor: '이도윤' }
 const ROLES = { owner: 'owner', editor: 'editor', viewer: 'viewer' }
 const PROJECTS = [{ projectId: 'demo', projectName: '가온정밀 영업' }, { projectId: 'demo2', projectName: '둘째 공장' }]
 const PARTNERS = [
@@ -36,7 +38,7 @@ function answer(method, path, query, user) {
     return found(status ? { salesOrderId: order[1], projectId: project, orderNumber: 'SO-0001', status, partnerId: `${project}.${name}` } : undefined)
   }
   if (!known(projectId)) return [404, null, 'Resource not found.']
-  if (path === '/project-members') return found(Object.entries(ROLES).map(([userId, projectRole]) => ({ projectId, userId, projectRole, memberStatus: 'active' })))
+  if (path === '/project-members') return found(Object.entries(ROLES).map(([userId, projectRole]) => ({ projectId, userId, userName: NAMES[userId], projectRole, memberStatus: 'active' })))
   if (path === '/partners') return found(partners(projectId).filter((one) => one.active || query.get('includeInactive') === 'true'))
   if (path === '/items') return found(items(projectId))
   return [404, null, 'Resource not found.']

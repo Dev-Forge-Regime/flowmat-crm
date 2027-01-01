@@ -1,0 +1,26 @@
+# Build output
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+out/
+bin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and secrets: settings come from the environment; .env.example shows their shape.
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key

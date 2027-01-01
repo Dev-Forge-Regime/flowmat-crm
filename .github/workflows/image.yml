@@ -1,0 +1,26 @@
+name: Image
+
+# Builds the image and tries docs/install.md with it: the example compose file, a back-up, a lost database and the restore.
+# Nothing is pushed or deployed. FlowMat is made up.
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t flowmat-crm:local .
+      - run: scripts/try-install.sh

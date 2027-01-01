@@ -13,7 +13,7 @@
 
 ## 비교
 
-"지금 우리"는 FlowMat에서 옮긴 `crm`의 API와, FlowMat에 있는 지금 화면이다.
+"지금 우리"는 비교를 시작할 때의 모습, 곧 FlowMat에서 옮긴 `crm`의 API와 FlowMat에 있던 화면이다. 그 뒤 만든 것은 "만든 것"에 있다.
 
 ### 1. 영업 단계 보드
 
@@ -94,7 +94,7 @@
 | 그 제품들 | Pipedrive는 엑셀·CSV의 열을 항목에 맞추고, 실패한 줄을 까닭과 함께 따로 준다([P6]). 사람은 이름과 전화·메일·회사 가운데 하나가 같으면, 회사는 이름과 주소가 같으면 중복으로 본다([P7]). 합친 것은 되돌리지 못한다([P8], HubSpot도 같다 [H7]). Salesforce는 규칙에 맞는 중복을 막거나 알린다([S7]) |
 | 지금 우리 | 없다. 고객은 FlowMat에서 만들고, 담당자는 하나씩 적는다 |
 | 가져올 것 | 담당자와 최소 고객 기록의 CSV 가져오기: 먼저 미리 보고, 실패한 줄과 까닭을 보이고, 모두 넣거나 하나도 넣지 않는다. 고객은 사업자번호가 같으면, 담당자는 같은 고객에서 이름과 전화 또는 메일이 같으면 중복으로 알린다. 사업자번호 기준은 우리 판단이다 |
-| 안 할 것 | 합치기. 되돌릴 수 없고, 고객의 원본이 ERP인 프로젝트에서는 ERP가 할 일이다 |
+| 안 할 것 | 합치기(가져오기와 함께는). 되돌릴 수 없고, 고객의 원본이 ERP인 프로젝트에서는 ERP가 할 일이다. 담당자 합치기는 "다음 다섯"의 5번이다 |
 
 ### 10. 단계로 넘어갈 조건
 
@@ -105,26 +105,47 @@
 | 가져올 것 | 없다 |
 | 안 할 것 | 단계별 필수 항목과 승인. 작은 팀에서는 기록을 미루게 만든다. 멈춘 거래와 빠진 할 일을 보이는 것(2번)으로 대신한다 |
 
-## 만들 순서
+## 만든 것
 
-먼저 이 저장소의 화면(단계 보드, 기회 상세, 담당자, 오늘 할 일)과 단독 모드를 만든다. 보드의 끌어 옮기기, 시간순 보기, 할 일 나누기는 그 화면에 들어간다. 그다음은 이 차례다.
+2027-01-01에 정한 차례대로 모두 만들었다. 먼저 이 저장소의 화면(단계 보드, 기회 상세, 담당자, 오늘 할 일)과 단독 모드를 만들었고, 보드의 끌어 옮기기와 키보드로 옮기기, 시간순 보기, 할 일 나누기는 그 화면에 들어 있다(#3, #4). 그다음이 이 일곱이다.
 
-| 차례 | 만들 것 | 까닭 | 비교 |
-|---|---|---|---|
-| 1 | 멈춘 거래와 다음 할 일이 없는 거래의 표시 | 날마다 보드를 열 때 무엇부터 할지 바로 안다. 있는 기록만으로 된다 | 1, 2 |
-| 2 | 할 일 미루기, 끝내면서 다음 할 일 적기 | 전화 한 통마다 쓰는 일이다 | 4 |
-| 3 | 맡은 사람 바꾸기와 내 것만 보기 | 둘 이상이 쓰기 시작하면 바로 필요하다 | 5 |
-| 4 | 단계·금액·마감일·맡은 사람이 바뀐 기록 | 늦게 만들수록 그 전의 기록이 없다. 5번과 6번이 쓴다 | 8 |
-| 5 | 마감 달별 예측 | 월 회의 때 쓴다 | 6 |
-| 6 | 실주 사유의 구분과 집계 | 가격인지 납기인지 모아 본다 | 7 |
-| 7 | 담당자·고객의 CSV 가져오기와 중복 알림 | 처음 쓰는 날의 일이다. 날마다 쓰는 일은 아니라서 뒤에 둔다 | 9 |
+| 차례 | 만든 것 | 까닭 | 비교 | PR |
+|---|---|---|---|---|
+| 1 | 멈춘 거래와 다음 할 일이 없는 거래의 표시 | 날마다 보드를 열 때 무엇부터 할지 바로 안다. 있는 기록만으로 된다 | 1, 2 | #6 |
+| 2 | 할 일 미루기, 끝내면서 다음 할 일 적기 | 전화 한 통마다 쓰는 일이다 | 4 | #7 |
+| 3 | 맡은 사람 바꾸기와 내 것만 보기 | 둘 이상이 쓰기 시작하면 바로 필요하다 | 5 | #8 |
+| 4 | 단계·금액·마감일·맡은 사람이 바뀐 기록 | 늦게 만들수록 그 전의 기록이 없다. 5번과 6번이 쓴다 | 8 | #9 |
+| 5 | 마감 달별 예측 | 월 회의 때 쓴다 | 6 | #10 |
+| 6 | 실주 사유의 구분과 집계 | 가격인지 납기인지 모아 본다 | 7 | #11 |
+| 7 | 담당자·고객의 CSV 가져오기와 중복 알림 | 처음 쓰는 날의 일이다. 날마다 쓰는 일은 아니라서 뒤에 둔다 | 9 | #12 |
 
-차례를 바꿀 신호: 단독 모드로 처음 쓰는 고객이 생기면 7번을 맨 앞으로 옮긴다.
+실제 영업 담당자가 써 본 적은 아직 없다. 위의 까닭은 모두 짐작이고, 써 본 사람의 말이 나오면 그것이 아래 차례보다 앞선다.
+
+## 다음 다섯
+
+세 제품을 날마다 쓰던 사람이 여기로 오면 가장 아쉬워할 것을, 얼마나 자주 아쉬울지로 늘어놓았다. 차례는 우리 판단이다.
+
+| 차례 | 만들 것 | 그 제품들 | 지금 우리 | 까닭 |
+|---|---|---|---|---|
+| 1 (만듦) | 한 칸에서 모두 찾기: 기회, 거래처, 담당자(전화번호로도), 연락 기록의 글 | Pipedrive의 찾기는 거래·사람·회사·활동을 함께 찾고, 메모의 글로도 찾으며, 이어진 기록도 보인다([P10]) | 화면마다 따로 찾는다. 연락 기록의 글은 찾을 수 없다 | 전화가 울릴 때마다 쓴다. 누구이고 어떤 거래인지 통화가 시작되기 전에 나와야 한다 |
+| 2 | 기회 목록: 거르기, 차례 바꾸기, 여럿을 골라 맡은 사람과 마감일 바꾸기, CSV로 내보내기 | Pipedrive는 목록에서 거르고 여럿을 한꺼번에 고치며([P11]) 거른 결과를 내보낸다([P12]). Salesforce도 목록에서 여럿을 고치되 한 번에 200개까지다([S8]). HubSpot도 목록에서 내보낸다([H9]) | 보드만 있다. 마감일이나 금액으로 늘어놓을 수 없고, 하나씩 고치며, 내보내기가 없다 | 주간 회의와 담당 변경 때마다 쓴다. 내보내기가 없으면 엑셀로 따로 적기 시작한다. 연락처를 내보낼 수 있는 사람은 정해야 한다 |
+| 3 | 기회에 파일 붙이기 | Pipedrive는 거래와 연락처에([P13]), HubSpot은 기록과 활동에([H10]) 파일을 붙인다 | 없다 | 제조업의 문의는 도면과 사양서로 온다. 없으면 메일함을 다시 뒤진다. 파일 둘 곳, 크기 제한, 악성 파일 검사, 백업이 함께 정해져야 해서 1·2번보다 크다. FlowMat의 도면 자리를 쓸 수 있는지 먼저 본다 |
+| 4 | 할 일 알림: 아침에 오늘 것과 지난 것을 한 번에 | HubSpot은 할 일마다 알림을 정하고, 그날 할 일을 모은 메일을 평일에 보낸다. 할 일이 없으면 보내지 않는다([H11]) | 화면을 열어야만 안다 | 잊지 않으려고 CRM을 쓴다. 메일을 보내는 일은 지금 범위 밖이라, 메일 없이 되는 것(탭 제목과 차림표의 건수, 브라우저 알림)부터 한다. 창을 닫은 사람에게는 닿지 않는다 |
+| 5 | 담당자 합치기(단독 모드에서는 고객도) | Pipedrive와 HubSpot은 중복 후보를 찾아 주고 합친다. 둘 다 되돌리지 못한다([P8], [H7], [H12]) | 가져올 때 중복을 알리기만 한다. 이미 둘이 된 것은 하나를 안 쓰는 것으로 바꿀 뿐이고, 기록은 나뉜 채 남는다 | 날마다 쓰는 일은 아니지만 두면 늘어난다. 되돌릴 수 없으므로 합치기 전에 무엇이 옮겨지는지 보이고, 누가 무엇을 합쳤는지 남긴다. ERP가 원본인 거래처는 합치지 않는다 |
+
+1번과 2번은 지금 있는 자료만으로 된다. 3번과 4번은 정할 것이 먼저다(파일 둘 곳, 알림을 보낼 길).
+
+넣지 않은 것:
+
+- **어두운 테마:** 이미 있다(#3).
+- **메일·전화 연동, 휴대 전화 앱:** 세 제품을 쓰던 사람이 아쉬워하겠지만 외부 서비스, 비용, 개인정보 검토가 먼저다. 화면은 휴대 전화의 좁은 폭에서도 된다.
+- **사용자 정의 항목:** Pipedrive는 회사마다 항목을 더할 수 있다([P14]). 날마다 쓰기보다 처음 정하는 일이고, 항목이 늘면 FlowMat과 나누는 계약도 늘어난다. 처음 쓰는 고객이 꼭 필요한 항목을 말하면 다시 본다.
 
 ## 확인하지 못한 것
 
 - 링크한 모든 쪽의 원문(위 "읽는 법")
 - 세 제품의 키보드 조작, 화면 읽기 프로그램 지원, 어두운 테마
+- Salesforce의 찾기·파일·알림, HubSpot의 찾기와 여럿 고치기(다음 다섯에서 그 칸에 적지 않은 까닭이다)
 - 휴대 전화 앱과 끊긴 상태에서 쓰기
 - 지금 요금과 요금제별 제한
 - 국내 CRM 제품
@@ -140,6 +161,7 @@
 | S5 | [Opportunity Fields][S5] |
 | S6 | [Manage Opportunity Stage to Forecast Category Mappings][S6] |
 | S7 | [Prevent Duplicate Data in Salesforce][S7] |
+| S8 | [Considerations for Inline Editing in a List View][S8] |
 | H1 | [Set up and manage object pipelines][H1] |
 | H2 | [Manage your CRM database][H2] |
 | H3 | [Filter tasks and manage task views][H3] |
@@ -148,6 +170,10 @@
 | H6 | [Set validation rules for a property][H6] |
 | H7 | [Merge records][H7] |
 | H8 | [Set up rules for object pipelines][H8] |
+| H9 | [Export records][H9] |
+| H10 | [Add and remove attachments from records][H10] |
+| H11 | [Set up task reminders and daily task digest emails][H11] |
+| H12 | [Manage duplicate records][H12] |
 | P1 | [Can I change the order of my deals in the Pipeline View?][P1] |
 | P2 | [The Rotting feature][P2] |
 | P3 | [Pipeline view: manage deals lifecycle][P3] |
@@ -157,6 +183,11 @@
 | P7 | [How does the Merge Duplicates feature identify duplicates?][P7] |
 | P8 | [Merge Duplicates][P8] |
 | P9 | [Required fields][P9] |
+| P10 | [Search: finding what you need][P10] |
+| P11 | [List view: filter and bulk edit items][P11] |
+| P12 | [Exporting data from Pipedrive][P12] |
+| P13 | [How can I upload a file to a lead, a deal or a contact?][P13] |
+| P14 | [Custom fields][P14] |
 
 검색 요약은 여러 쪽을 함께 줄인 것이라, 한 사실이 표시한 쪽이 아니라 같은 사이트의 이웃한 쪽에 있을 수 있다.
 
@@ -167,6 +198,7 @@
 [S5]: https://help.salesforce.com/s/articleView?language=en_US&id=sales.opp_fields.htm&type=5
 [S6]: https://help.salesforce.com/s/articleView?id=sales.faq_forecasts_category_mapping.htm&language=en_US&type=5
 [S7]: https://trailhead.salesforce.com/content/learn/modules/sales_admin_duplicate_management/sales_admin_duplicate_management_unit_2
+[S8]: https://help.salesforce.com/s/articleView?language=en_US&id=xcloud.basics_customviews_lv_lex_considerations.htm&type=5
 [H1]: https://knowledge.hubspot.com/crm-deals/set-up-and-customize-your-deal-pipelines-and-deal-stages
 [H2]: https://knowledge.hubspot.com/get-started/manage-your-crm-database
 [H3]: https://knowledge.hubspot.com/tasks/filter-tasks-and-manage-task-views
@@ -175,6 +207,10 @@
 [H6]: https://knowledge.hubspot.com/properties/set-validation-rules-for-properties
 [H7]: https://knowledge.hubspot.com/records/merge-records
 [H8]: https://knowledge.hubspot.com/object-settings/set-up-rules-for-deal-pipelines
+[H9]: https://knowledge.hubspot.com/import-and-export/export-records
+[H10]: https://knowledge.hubspot.com/records/add-and-remove-attachments-from-records
+[H11]: https://knowledge.hubspot.com/tasks/task-reminders-and-daily-digest
+[H12]: https://knowledge.hubspot.com/records/manage-duplicate-records
 [P1]: https://support.pipedrive.com/hc/en-us/articles/115001106589-Can-I-change-the-order-of-my-deals-in-the-Pipeline-View-
 [P2]: https://support.pipedrive.com/en/article/the-rotting-feature
 [P3]: https://support.pipedrive.com/en/article/pipeline-view
@@ -184,3 +220,8 @@
 [P7]: https://support.pipedrive.com/en/article/how-does-the-merge-duplicates-feature-identify-duplicates-in-pipedrive
 [P8]: https://support.pipedrive.com/en/article/merge-duplicates
 [P9]: https://support.pipedrive.com/en/article/required-fields
+[P10]: https://support.pipedrive.com/en/article/search-finding-what-you-need
+[P11]: https://support.pipedrive.com/en/article/bulk-editing-and-filtering
+[P12]: https://support.pipedrive.com/en/article/exporting-data-from-pipedrive
+[P13]: https://support.pipedrive.com/en/article/how-can-i-upload-a-file-to-a-deal-or-a-contact
+[P14]: https://support.pipedrive.com/en/article/custom-fields

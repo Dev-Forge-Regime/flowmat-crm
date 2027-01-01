@@ -48,6 +48,7 @@ createServer((request, response) => {
   const url = new URL(request.url, 'http://fake')
   const path = decodeURIComponent(url.pathname).replace(/^\/api/, '')
   const cookie = request.headers.cookie?.match(/fake_user=(\w+)/)?.[1]
+  if (!url.pathname.startsWith('/api/')) return response.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>made-up FlowMat</title>')
   const user = request.headers.authorization?.replace(/^Bearer /, '')
   const send = ([status, data, message]) => {
     response.writeHead(status, { 'Content-Type': 'application/json' })
@@ -63,4 +64,4 @@ createServer((request, response) => {
   }
   if (!ROLES[user]) return send([401, null, 'Authentication is required.'])
   send(answer(request.method, path, url.searchParams, user))
-}).listen(port, '127.0.0.1', () => console.log(`fake FlowMat on ${port}`))
+}).listen(port, process.env.FAKE_FLOWMAT_HOST ?? '127.0.0.1', () => console.log(`fake FlowMat on ${port}`))

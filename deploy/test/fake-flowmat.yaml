@@ -1,0 +1,8 @@
+# For scripts/try-install.sh only: a made-up FlowMat in place of a real one.
+# The path below counts from deploy/, where the first compose file is.
+services:
+  flowmat:
+    image: node:22-alpine
+    command: [ node, /fake-flowmat.mjs ]
+    environment: { FAKE_FLOWMAT_HOST: 0.0.0.0, FAKE_FLOWMAT_PORT: '8080' }
+    volumes: [ ../web/dev/fake-flowmat.mjs:/fake-flowmat.mjs:ro ]

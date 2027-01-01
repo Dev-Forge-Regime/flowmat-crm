@@ -55,11 +55,20 @@ test('next steps are grouped by their day and finished here', async ({ page, crm
   await crm.open('today')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['날짜가 지난 일', '오늘 할 일', '앞으로 할 일', '날짜를 정하지 않은 일'])
   await sound(page)
+  // Late and today's ones of mine, in the menu and the tab on every screen; someone else's are not mine to be reminded of.
+  const menu = page.getByRole('navigation', { name: '화면' })
+  await expect(menu.getByRole('link', { name: '오늘 할 일 2건 남음' })).toBeVisible()
+  await expect(page).toHaveTitle(/^\(2\) /)
   await page.getByRole('button', { name: '오늘 일 끝냄' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '끝내기' }).click()
   await expect(page.getByText('오늘 날짜로 남은 일이 없습니다.')).toBeVisible()
   await page.getByRole('region', { name: '날짜가 지난 일' }).getByRole('link').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('할 일 모음')
+  await expect(menu.getByRole('link', { name: '오늘 할 일 1건 남음' })).toBeVisible()
+  await page.getByLabel('맡은 사람').selectOption('이도윤')
+  await page.getByRole('button', { name: '저장' }).click()
+  await expect(menu.getByRole('link', { name: '오늘 할 일', exact: true })).toBeVisible()
+  await expect(page).toHaveTitle(/^영업 관리$/)
 })
 
 test('projects are listed, and signing out ends the session', async ({ page, crm }) => {

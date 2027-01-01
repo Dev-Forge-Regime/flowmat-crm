@@ -243,6 +243,44 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         return Map.of("itemId", item, "quantity", new BigDecimal(quantity), "unitPrice", new BigDecimal(unitPrice));
     }
 
+    /** A deal is given to another member, its next steps go with it, and each can ask for only theirs. */
+    @Test
+    void aDealIsGivenToAnotherMember() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "owners-" + tag;
+        String lee = "lee-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.member(project, lee, "editor");
+        flowMat.partner(project, "bakery-o-" + tag, "Bakery", true);
+        Map<String, Object> body = opportunity(project, "bakery-o-" + tag, "Bread", null, "1000", null);
+        body.put("ownerId", "stranger");
+        call(OWNER, post("/opportunities"), body, 400);
+        body.put("ownerId", lee);
+        assertEquals(lee, call(OWNER, post("/opportunities"), body, 200).path("ownerId").asText());
+        JsonNode mine = call(OWNER, post("/opportunities"), opportunity(project, "bakery-o-" + tag, "Cake", null, "500", null), 200);
+        assertEquals(OWNER, mine.path("ownerId").asText());
+        String path = "/opportunities/" + mine.path("opportunityId").asText();
+        Map<String, Object> step = activity(project, "bakery-o-" + tag, null, mine.path("opportunityId").asText(), "Called");
+        step.put("nextStep", "Call again");
+        call(OWNER, post("/crm-activities"), step, 200);
+        step.put("opportunityId", null);
+        call(lee, post("/crm-activities"), step, 200);
+
+        // A change that names no owner, as FlowMat's screens send it, keeps the one it has.
+        assertEquals(OWNER, call(lee, put(path), opportunity(project, "bakery-o-" + tag, "Cake", "qualified", "500", 0L), 200).path("ownerId").asText());
+        Map<String, Object> given = opportunity(project, "bakery-o-" + tag, "Cake", "qualified", "500", 1L);
+        given.put("ownerId", lee);
+        assertEquals(lee, call(OWNER, put(path), given, 200).path("ownerId").asText());
+        for (JsonNode one : call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200)) {
+            assertEquals(lee, one.path("ownerId").asText());
+        }
+        assertEquals(2, call(OWNER, get("/opportunities/search").param("projectId", project).param("ownerId", lee), null, 200).path("items").size());
+        assertEquals(0, call(OWNER, get("/opportunities/search").param("projectId", project).param("ownerId", OWNER), null, 200).path("items").size());
+        assertEquals(1, call(OWNER, get("/opportunities/totals").param("projectId", project).param("ownerId", lee), null, 200).get(1).path("count").asInt());
+        assertEquals(2, call(lee, get("/crm-members").param("projectId", project), null, 200).size());
+        call("unrelated-user", get("/crm-members").param("projectId", project), null, 403);
+    }
+
     /** A next step is moved to another day, and finished with what came of it in one go: both are kept, or neither. */
     @Test
     void aNextStepIsMovedAndFinishedWithWhatComesNext() throws Exception {

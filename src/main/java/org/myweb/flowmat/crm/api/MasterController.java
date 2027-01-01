@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.MemberView;
 import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
@@ -44,6 +45,12 @@ public class MasterController {
     @GetMapping("/crm-projects")
     public ApiResponse<List<ProjectView>> projects() {
         return ApiResponse.ok(access.projects());
+    }
+
+    /** Who can be given a deal. */
+    @GetMapping("/crm-members")
+    public ApiResponse<List<MemberView>> members(@RequestParam(value = "projectId", required = false) String projectId) {
+        return ApiResponse.ok(access.members(Fields.required(projectId, "projectId")));
     }
 
     /** Whom deals and contacts can point at, switched-off ones too, by name: the ERP's partners or the customers kept here. */

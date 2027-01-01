@@ -29,12 +29,12 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | POST | `/crm-activities/{activityId}/done` (`followUp`), `/crm-activities/{activityId}/reschedule` |
 | GET | `/crm-follow-ups` (`projectId`) |
 | GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
-| GET | `/opportunities/search` (`projectId`, `stage`, `q`, `limit`, `cursor`) |
-| GET | `/opportunities/totals` (`projectId`, `q`) |
+| GET | `/opportunities/search` (`projectId`, `stage`, `q`, `ownerId`, `limit`, `cursor`) |
+| GET | `/opportunities/totals` (`projectId`, `q`, `ownerId`) |
 | GET·PUT | `/opportunities/{opportunityId}` |
 | POST | `/opportunities/{opportunityId}/quote` |
 
-| GET | `/crm-settings`, `/crm-projects`, `/crm-partners` (`projectId`) |
+| GET | `/crm-settings`, `/crm-projects`, `/crm-partners`, `/crm-members` (`projectId`) |
 | GET·POST·PUT | `/crm-customers` (단독 모드만) |
 
 모든 요청에 FlowMat의 `Authorization: Bearer <access token>`이 필요하다. 응답은 FlowMat과 같은 `{success, data, message}` 봉투다.

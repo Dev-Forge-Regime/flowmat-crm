@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.MemberView;
 import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.global.BusinessException;
@@ -39,6 +40,26 @@ public class HttpProjectAccess implements ProjectAccess {
     }
 
     @Override
+    public List<MemberView> members(String projectId) {
+        requireProjectReadAccess(projectId);
+        String key = "crm.members." + projectId;
+        if (CallerToken.remembered(key).orElse(null) instanceof Members known) {
+            return known.list();
+        }
+        List<MemberView> found = new ArrayList<>();
+        for (JsonNode one : flowMat.get("/project-members?projectId={projectId}", projectId)) {
+            if ("active".equalsIgnoreCase(one.path("memberStatus").asText("active"))) {
+                found.add(new MemberView(one.path("userId").asText(), one.path("userName").asText(null), one.path("projectRole").asText("").toLowerCase(Locale.ROOT)));
+            }
+        }
+        CallerToken.remember(key, new Members(List.copyOf(found)));
+        return found;
+    }
+
+    private record Members(List<MemberView> list) {
+    }
+
+    @Override
     public void requireProjectReadAccess(String projectId) {
         String key = "crm.read." + projectId;
         if (CallerToken.remembered(key).isPresent()) {
@@ -57,11 +78,8 @@ public class HttpProjectAccess implements ProjectAccess {
     public void requireProjectWriteAccess(String projectId) {
         requireProjectReadAccess(projectId);
         String userId = user.requireId();
-        for (JsonNode member : flowMat.get("/project-members?projectId={projectId}", projectId)) {
-            if (userId.equals(member.path("userId").asText()) && WRITE_ROLES.contains(member.path("projectRole").asText("")
-                .toLowerCase(Locale.ROOT))) {
-                return;
-            }
+        if (members(projectId).stream().anyMatch(one -> one.userId().equals(userId) && WRITE_ROLES.contains(one.role()))) {
+            return;
         }
         throw new BusinessException(ErrorCode.FORBIDDEN, "Project write access is required.");
     }

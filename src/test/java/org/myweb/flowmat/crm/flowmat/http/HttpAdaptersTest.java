@@ -19,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.myweb.flowmat.crm.access.MemberView;
 import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
@@ -182,6 +183,15 @@ class HttpAdaptersTest {
         assertTrue(orders.find("p1", "s2").isEmpty());
         assertTrue(orders.find("p1", "s3").isEmpty());
         assertEquals(ErrorCode.UNAUTHORIZED, refusal(() -> orders.find("p1", "s4")).getErrorCode());
+    }
+
+    @Test
+    void onlyActiveMembersCount() {
+        answers.put("/project-members?projectId=p1", ok("[{\"userId\":\"kim\",\"projectRole\":\"editor\",\"memberStatus\":\"removed\"},"
+            + "{\"userId\":\"lee\",\"projectRole\":\"OWNER\",\"memberStatus\":\"active\"},"
+            + "{\"userId\":\"park\",\"userName\":\"Park\",\"projectRole\":\"viewer\",\"memberStatus\":\"active\"}]"));
+        assertEquals(List.of(new MemberView("lee", null, "owner"), new MemberView("park", "Park", "viewer")), access(CrmMaster.ERP).members("p1"));
+        assertEquals(ErrorCode.FORBIDDEN, refusal(() -> access(CrmMaster.ERP).requireProjectWriteAccess("p1")).getErrorCode());
     }
 
     @Test

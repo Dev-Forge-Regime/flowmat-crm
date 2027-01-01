@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, FollowUp, Item, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, FollowUp, Item, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -30,6 +30,16 @@ export function useItems(projectId: string) {
   return useQuery({ enabled: erp, queryKey: ['items', projectId], queryFn: () => call<Item[]>('GET', withQuery('/items', { projectId })) })
 }
 
+export function useMembers(projectId: string) {
+  return useQuery({ queryKey: ['members', projectId], queryFn: () => call<Member[]>('GET', withQuery('/crm-members', { projectId })) })
+}
+
+/** What to call a user: their name, or their id when there is none or they have left the project. */
+export function useNameOf(projectId: string): (userId: string) => string {
+  const members = useMembers(projectId).data
+  return (userId) => members?.find((one) => one.userId === userId)?.userName || userId
+}
+
 /** Every deal neither won nor lost. */
 export function useOpenDeals(projectId: string) {
   return useQuery({
@@ -38,19 +48,21 @@ export function useOpenDeals(projectId: string) {
 }
 
 /** Deals won, or lost, a page at a time, newest first. */
-export function useClosedDeals(projectId: string, stage: 'won' | 'lost') {
+export function useClosedDeals(projectId: string, stage: 'won' | 'lost', ownerId: string | null) {
   return useInfiniteQuery({
-    queryKey: ['crm', projectId, 'closed', stage],
+    queryKey: ['crm', projectId, 'closed', stage, ownerId],
     initialPageParam: '',
     queryFn: ({ pageParam }) => call<{ items: Deal[]; nextCursor: string | null }>('GET',
-      withQuery('/opportunities/search', { projectId, stage, limit: CLOSED_PAGE, cursor: pageParam })),
+      withQuery('/opportunities/search', { projectId, stage, ownerId, limit: CLOSED_PAGE, cursor: pageParam })),
     getNextPageParam: (page) => page.nextCursor,
   })
 }
 
-export function useTotals(projectId: string) {
+/** @param ownerId only this user's deals; null for everyone's */
+export function useTotals(projectId: string, ownerId: string | null) {
   return useQuery({
-    queryKey: ['crm', projectId, 'totals'], queryFn: () => call<StageTotals[]>('GET', withQuery('/opportunities/totals', { projectId })),
+    queryKey: ['crm', projectId, 'totals', ownerId],
+    queryFn: () => call<StageTotals[]>('GET', withQuery('/opportunities/totals', { projectId, ownerId })),
   })
 }
 

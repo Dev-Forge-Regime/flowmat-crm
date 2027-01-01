@@ -12,6 +12,9 @@ public interface ProjectAccess {
     /** The projects the signed-in user may open. */
     List<ProjectView> projects();
 
+    /** The project's active members; refuses whoever may not read it. */
+    List<MemberView> members(String projectId);
+
     /** The project's owner or an active member of any role. */
     void requireProjectReadAccess(String projectId);
 

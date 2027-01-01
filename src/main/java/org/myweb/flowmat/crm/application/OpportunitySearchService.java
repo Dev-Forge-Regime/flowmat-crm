@@ -43,8 +43,9 @@ public class OpportunitySearchService {
     private final EntityManager entities;
     private final ProjectAccess access;
 
-    /** @param text in the number, the title or the partner's name, ignoring case */
-    public OpportunityPageResponse search(String projectId, String stage, String text, Integer limit, String cursor) {
+    /** @param text in the number, the title or the partner's name, ignoring case
+     * @param ownerId only the deals this user works on; null for everyone's */
+    public OpportunityPageResponse search(String projectId, String stage, String text, String ownerId, Integer limit, String cursor) {
         String project = readable(projectId);
         int size = KeysetCursor.limit(limit);
         KeysetCursor after = KeysetCursor.decode(cursor);
@@ -52,7 +53,7 @@ public class OpportunitySearchService {
         if (wanted != null && !CrmService.STAGES.contains(wanted)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "stage is one of " + String.join(", ", CrmService.STAGES) + ".");
         }
-        Specification<Opportunity> matching = matching(project, text);
+        Specification<Opportunity> matching = matching(project, text, ownerId);
         Specification<Opportunity> spec = (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(matching.toPredicate(root, query, cb));
@@ -76,8 +77,8 @@ public class OpportunitySearchService {
      *
      * @param text only the deals {@link #search} finds with it
      */
-    public List<OpportunityStageTotals> totals(String projectId, String text) {
-        Specification<Opportunity> matching = matching(readable(projectId), text);
+    public List<OpportunityStageTotals> totals(String projectId, String text, String ownerId) {
+        Specification<Opportunity> matching = matching(readable(projectId), text, ownerId);
         CriteriaBuilder cb = entities.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = cb.createTupleQuery();
         Root<Opportunity> root = query.from(Opportunity.class);
@@ -94,17 +95,21 @@ public class OpportunitySearchService {
             .map(stage -> found.getOrDefault(stage, new OpportunityStageTotals(stage, 0, BigDecimal.ZERO, BigDecimal.ZERO, 0))).toList();
     }
 
-    /** The project's deals with the text in the number, the title or the partner's name; all of them without a text. */
-    private Specification<Opportunity> matching(String project, String text) {
+    /** The project's deals with the text in the number, the title or the partner's name; all of them without a text. An owner keeps
+     * only theirs. */
+    private Specification<Opportunity> matching(String project, String text, String ownerId) {
         String needle = trimToNull(text);
         StorableText.require(needle, "q");
+        String owner = trimToNull(ownerId);
+        StorableText.require(owner, "ownerId");
         List<String> partners = needle == null ? List.of() : crm.partnerNames(project).entrySet().stream()
             .filter(one -> one.getValue().toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT))).map(Map.Entry::getKey).toList();
         if (partners.size() > MAX_PARTNERS) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Too many partners match; type more of the name.");
         }
         return (root, query, cb) -> {
-            Predicate here = cb.equal(root.get("projectId"), project);
+            Predicate mine = owner == null ? cb.conjunction() : cb.equal(root.get("ownerId"), owner);
+            Predicate here = cb.and(cb.equal(root.get("projectId"), project), mine);
             if (needle == null) {
                 return here;
             }

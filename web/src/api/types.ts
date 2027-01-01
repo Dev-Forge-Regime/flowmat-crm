@@ -28,6 +28,8 @@ export interface Activity {
   nextStep: string | null
   nextStepOn: string | null
   nextStepDone: boolean
+  /** Whose next step it is: whoever has the deal, or wrote it down when there is none. */
+  ownerId: string
 }
 
 export interface DealLine {
@@ -90,6 +92,8 @@ export interface DealInput {
   lostReason: string | null
   note: string | null
   lines?: LineInput[]
+  /** Left out, the service keeps whom it has; a new deal is the sender's. */
+  ownerId?: string
 }
 
 export type ContactInput = Pick<Contact, 'partnerId' | 'contactName' | 'jobTitle' | 'phone' | 'email' | 'note' | 'active'>
@@ -117,6 +121,13 @@ export interface Customer {
 }
 
 export type CustomerInput = Pick<Customer, 'customerName' | 'businessNumber' | 'phone' | 'email' | 'active'>
+
+/** userName is null while FlowMat's member list does not say it; the id is shown then. */
+export interface Member {
+  userId: string
+  userName: string | null
+  role: string
+}
 
 export interface Project {
   projectId: string

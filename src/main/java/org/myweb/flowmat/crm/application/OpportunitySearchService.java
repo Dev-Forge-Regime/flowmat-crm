@@ -18,7 +18,7 @@ import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
 import org.myweb.flowmat.crm.domain.entity.Opportunity;
 import org.myweb.flowmat.crm.repository.OpportunityRepository;
-import org.myweb.flowmat.crm.flowmat.ProjectAccess;
+import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
 import org.myweb.flowmat.crm.global.paging.KeysetCursor;

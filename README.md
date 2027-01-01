@@ -11,9 +11,11 @@ FlowMat의 CRM-lite(거래처 담당자, 연락 기록과 다음 할 일, 영업
 | 위치 | 내용 |
 |---|---|
 | `src/main/java/org/myweb/flowmat/crm/{api,application,domain,repository}` | FlowMat `modules/crm`에서 옮긴 API·서비스·엔티티. HTTP 계약은 FlowMat과 같다 |
-| `src/main/java/org/myweb/flowmat/crm/flowmat` | FlowMat에 묻는 인터페이스(`ProjectAccess`, `PartnerQuery`, `ItemQuery`, `SalesOrderQuery`)와 HTTP 구현(`http/`) |
+| `src/main/java/org/myweb/flowmat/crm/flowmat` | FlowMat에 묻는 인터페이스(`PartnerQuery`, `ItemQuery`, `SalesOrderQuery`)와 HTTP 구현(`http/`) |
+| `src/main/java/org/myweb/flowmat/crm/access` | 로그인한 사람과 프로젝트 권한의 인터페이스(`CurrentUser`, `ProjectAccess`). 지금은 FlowMat이 답하고 나중에 OIDC로 바꿀 수 있다 |
+| `src/main/java/org/myweb/flowmat/crm/local` | ERP 없이 쓸 때의 최소 고객 기록([ADR-003](docs/adr/ADR-003-standalone.md)) |
 | `src/main/java/org/myweb/flowmat/crm/migration` | FlowMat DB → 이 DB 데이터 이전 도구([절차](docs/migration.md)) |
-| `src/main/resources/db/migration` | `V1`은 `crm_contact`, `opportunity`, `crm_activity`. `V2`는 기회의 확률과 품목 줄(`opportunity_line`), 쪽 색인 |
+| `src/main/resources/db/migration` | `V1`은 `crm_contact`, `opportunity`, `crm_activity`. `V2`는 기회의 확률과 품목 줄(`opportunity_line`), 쪽 색인. `V3`은 단독 모드의 `crm_customer` |
 
 FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있다. 여기서는 id만 갖고, 누가 무엇을 할 수 있는지와 이름·상태는 FlowMat의 공개 API에 호출자의 토큰으로 묻는다.
 
@@ -32,6 +34,9 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET·PUT | `/opportunities/{opportunityId}` |
 | POST | `/opportunities/{opportunityId}/quote` |
 
+| GET | `/crm-settings`, `/crm-projects`, `/crm-partners` (`projectId`) |
+| GET·POST·PUT | `/crm-customers` (단독 모드만) |
+
 모든 요청에 FlowMat의 `Authorization: Bearer <access token>`이 필요하다. 응답은 FlowMat과 같은 `{success, data, message}` 봉투다.
 
 ## 실행
@@ -42,6 +47,10 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 CRM_DB_URL=jdbc:postgresql://localhost:5440/flowmat_crm CRM_DB_USERNAME=flowmat_crm CRM_DB_PASSWORD=... \
 FLOWMAT_API_BASE_URL=http://localhost:8080/api ./gradlew bootRun
 ```
+
+### ERP 없이(단독 모드)
+
+`CRM_MASTER=local`로 띄우면 거래처 대신 이 서비스의 최소 고객 기록(이름, 사업자번호, 연락처)을 쓴다. 품목과 견적은 없다. 로그인과 프로젝트는 여전히 FlowMat에 묻는다. 쓰기 시작한 DB에서 값을 바꾸면 서비스가 뜨지 않는다([ADR-003](docs/adr/ADR-003-standalone.md)).
 
 ### 화면
 
@@ -77,6 +86,7 @@ CI는 `.github/workflows/backend.yml`, `web.yml`과 작성자 표기를 보는 `
 | 테스트 | 보는 것 |
 |---|---|
 | `CrmIntegrationTest` | FlowMat의 CRM 시나리오 그대로, FlowMat을 `FakeFlowMat`으로 바꿔서 |
+| `StandaloneIntegrationTest` | 단독 모드: 고객 기록, 기회를 수주까지, 다른 방식의 자료에서 뜨지 않기 |
 | `OpportunitySearchIntegrationTest` | 기회를 쪽으로 찾기와 단계 합계를 모두 받은 목록과 대조 |
 | `HttpAdaptersTest` | FlowMat처럼 답하는 HTTP 서버에 대한 어댑터의 토큰 전달·거절·실패 |
 | `web/e2e` | 지은 화면과 실제 서비스로 보드·상세·담당자·할 일을 1280px와 390px에서 |

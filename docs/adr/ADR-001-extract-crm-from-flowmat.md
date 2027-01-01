@@ -50,6 +50,7 @@
 | `PartnerQuery` | `HttpPartnerQuery` | `GET /partners/{id}`, `GET /partners?projectId=` |
 | `SalesOrderQuery` | `HttpSalesOrderQuery` | `GET /sales-orders/{id}` |
 
+- (2027-01-01, [ADR-003](ADR-003-standalone.md): `ProjectAccess` moved to `crm.access`, and who is signed in is its own interface, `CurrentUser`.)
 - **인증은 FlowMat이 한다.** 이 서비스는 JWT를 검증하지 않고, 받은 `Authorization: Bearer` 헤더를 FlowMat에 그대로 보낸다(`CallerToken`, `FlowMatClient`). JWT 비밀값을 이 서비스에 나눠 주지 않아도 된다. 토큰은 `FLOWMAT_API_BASE_URL` 한 곳으로만 간다.
 - FlowMat의 401·403·404는 같은 상태와 FlowMat의 메시지로 돌려준다. 그 밖의 응답, 봉투가 아닌 본문, 시간 초과는 502(`BAD_GATEWAY`)다. 연결 2초, 읽기 5초가 기본이다.
 - 다른 프로젝트의 거래처·수주이거나 FlowMat이 404·403을 주면 "없음"으로 본다(FlowMat의 `find(projectId, id)`와 같은 뜻).

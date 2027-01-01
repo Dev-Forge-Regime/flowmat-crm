@@ -2,7 +2,8 @@ package org.myweb.flowmat.crm.support;
 
 import org.myweb.flowmat.crm.flowmat.ItemQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
-import org.myweb.flowmat.crm.flowmat.ProjectAccess;
+import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -36,6 +37,12 @@ public abstract class IntegrationTestSupport {
         @Bean
         FakeFlowMat fakeFlowMat() {
             return new FakeFlowMat();
+        }
+
+        @Bean
+        @Primary
+        CurrentUser fakeCurrentUser(FakeFlowMat flowMat) {
+            return flowMat.currentUser;
         }
 
         @Bean

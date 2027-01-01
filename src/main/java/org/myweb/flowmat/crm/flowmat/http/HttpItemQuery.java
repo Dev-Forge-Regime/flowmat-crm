@@ -8,6 +8,8 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.flowmat.ItemQuery;
 import org.myweb.flowmat.crm.flowmat.ItemView;
+import org.myweb.flowmat.crm.local.CrmMaster;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Component;
  * once per request, however many lines point at them.
  */
 @Component
+@ConditionalOnProperty(name = "crm.master", havingValue = CrmMaster.ERP, matchIfMissing = true)
 @RequiredArgsConstructor
 public class HttpItemQuery implements ItemQuery {
     private final FlowMatClient flowMat;

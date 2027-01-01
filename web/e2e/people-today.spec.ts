@@ -46,3 +46,9 @@ test('projects are listed, and signing out ends the session', async ({ page, crm
   await page.getByRole('button', { name: '로그아웃' }).click()
   await expect(page.getByRole('link', { name: 'FlowMat에서 로그인' })).toBeVisible()
 })
+
+test('with an ERP there is no customer screen of our own', async ({ page, crm }) => {
+  await crm.open('customers')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('영업 단계')
+  await expect(page.getByRole('navigation', { name: '화면' }).getByRole('link')).toHaveText(['오늘 할 일', '영업 단계', '담당자'])
+})

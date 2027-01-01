@@ -1,30 +1,39 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
-import type { Activity, ActivityInput, Contact, ContactInput, Deal, DealInput, Item, Partner, Project, StageTotals } from './types'
+import type {
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, Item, Partner, Project, Settings, StageTotals,
+} from './types'
 
 const CLOSED_PAGE = '20'
 
+/** How this service is set up, which does not change while it runs; and who is signed in. */
+export function useSettings() {
+  return useQuery({ queryKey: ['settings'], queryFn: () => call<Settings>('GET', '/crm-settings'), staleTime: Infinity })
+}
+
 export function useProjects() {
-  return useQuery({ queryKey: ['projects'], queryFn: () => call<Project[]>('GET', '/projects') })
+  return useQuery({ queryKey: ['projects'], queryFn: () => call<Project[]>('GET', '/crm-projects') })
 }
 
 /** The project's partners, switched-off ones too; names stay for deals that point at them. */
 export function usePartners(projectId: string) {
   return useQuery({
-    queryKey: ['partners', projectId],
-    queryFn: () => call<Partner[]>('GET', withQuery('/partners', { projectId, includeInactive: 'true' })),
+    queryKey: ['crm', projectId, 'partners'],
+    queryFn: () => call<Partner[]>('GET', withQuery('/crm-partners', { projectId })),
   })
 }
 
+/** The ERP's items; not asked for without one. */
 export function useItems(projectId: string) {
-  return useQuery({ queryKey: ['items', projectId], queryFn: () => call<Item[]>('GET', withQuery('/items', { projectId })) })
+  const erp = useSettings().data?.master === 'erp'
+  return useQuery({ enabled: erp, queryKey: ['items', projectId], queryFn: () => call<Item[]>('GET', withQuery('/items', { projectId })) })
 }
 
 /** Every deal neither won nor lost. */
 export function useOpenDeals(projectId: string) {
   return useQuery({
-    queryKey: ['crm', projectId, 'open'], queryFn: () => call<Deal[]>('GET', withQuery('/opportunities', { projectId, open: 'true' })),
+    queryKey: ['crm', projectId, 'open'], refetchOnWindowFocus: 'always', queryFn: () => call<Deal[]>('GET', withQuery('/opportunities', { projectId, open: 'true' })),
   })
 }
 
@@ -47,7 +56,8 @@ export function useTotals(projectId: string) {
 
 export function useDeal(projectId: string, dealId: string) {
   return useQuery({
-    queryKey: ['crm', projectId, 'deal', dealId], queryFn: () => call<Deal>('GET', `/opportunities/${encodeURIComponent(dealId)}`),
+    // The linked quote changes in FlowMat, so coming back to this screen always reads it again.
+    queryKey: ['crm', projectId, 'deal', dealId], refetchOnWindowFocus: 'always', queryFn: () => call<Deal>('GET', `/opportunities/${encodeURIComponent(dealId)}`),
   })
 }
 
@@ -99,4 +109,17 @@ export function useSaveContact(projectId: string) {
   return useCrmMutation(projectId, ({ of, input }: { of: Contact | null; input: ContactInput }) => of
     ? call<Contact>('PUT', `/crm-contacts/${encodeURIComponent(of.contactId)}`, { projectId, ...input, expectedVersion: of.version })
     : call<Contact>('POST', '/crm-contacts', { projectId, ...input }))
+}
+
+export function useCustomers(projectId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'customers'], queryFn: () => call<Customer[]>('GET', withQuery('/crm-customers', { projectId })),
+  })
+}
+
+/** Adds a customer, or changes `of` from the version it was read at. */
+export function useSaveCustomer(projectId: string) {
+  return useCrmMutation(projectId, ({ of, input }: { of: Customer | null; input: CustomerInput }) => of
+    ? call<Customer>('PUT', `/crm-customers/${encodeURIComponent(of.customerId)}`, { projectId, ...input, expectedVersion: of.version })
+    : call<Customer>('POST', '/crm-customers', { projectId, ...input }))
 }

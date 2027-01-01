@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { koreanMessage } from '../api/messages'
 import { withQuery } from '../api/http'
 import type { Activity, Deal } from '../api/types'
+import { businessNumberProblem, sameNumber } from './businessNumber'
 import { dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon } from './deal'
 import { day, due, dueText, groupBy, today, won } from './format'
 
@@ -71,4 +72,11 @@ it('says refusals in Korean and hides nothing it does not know', () => {
 it('leaves unset values out of a query', () => {
   expect(withQuery('/x', { a: '1', b: '', c: null })).toBe('/x?a=1')
   expect(withQuery('/x', { a: undefined })).toBe('/x')
+})
+
+it('checks a business number as the service does', () => {
+  expect(['', '123-45-67891', '1234567891'].map(businessNumberProblem)).toEqual([null, null, null])
+  expect(businessNumberProblem('123-45-67890')).toContain('맞지 않습니다')
+  expect(businessNumberProblem('12345')).toContain('열 자리')
+  expect([sameNumber('123-45-67891', '1234567891'), sameNumber(null, null), sameNumber('', '')]).toEqual([true, false, false])
 })

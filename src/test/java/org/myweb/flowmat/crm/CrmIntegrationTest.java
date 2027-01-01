@@ -138,6 +138,13 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         mvc.perform(post("/opportunities").header("Authorization", "Bearer " + OWNER).contentType(MediaType.APPLICATION_JSON)
             .content("{\"expectedCloseOn\":\"not a date\"}")).andExpect(result -> assertEquals(400, result.getResponse().getStatus()));
 
+        // With an ERP its partners are listed here, and are changed there.
+        assertEquals("erp", call(OWNER, get("/crm-settings"), null, 200).path("master").asText());
+        assertEquals(3, call(viewer, get("/crm-partners").param("projectId", project), null, 200).size());
+        call("unrelated-user", get("/crm-partners").param("projectId", project), null, 403);
+        call(OWNER, get("/crm-customers").param("projectId", project), null, 409);
+        call(OWNER, post("/crm-customers"), Map.of("projectId", project, "customerName", "New"), 409);
+
         // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
         assertEquals(3, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "

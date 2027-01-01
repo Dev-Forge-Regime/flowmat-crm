@@ -15,6 +15,8 @@
 
 id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·품목·수주·사용자 id가 바뀌지 않으므로 옮긴 뒤에도 FlowMat API로 그대로 찾힌다. 쓰는 순서는 `crm_contact` → `opportunity` → `opportunity_line` → `crm_activity`이고, 비울 때는 거꾸로다.
 
+`crm_customer`(단독 모드, V3) is not copied: FlowMat has no such table. Run this service with `CRM_MASTER=erp` on migrated data.
+
 ## 2. 준비
 
 1. flowmat-crm 전용 DB와 계정을 만든다. 이름은 예시다.

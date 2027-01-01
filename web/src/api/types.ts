@@ -93,12 +93,31 @@ export type ContactInput = Pick<Contact, 'partnerId' | 'contactName' | 'jobTitle
 
 export type ActivityInput = Pick<Activity, 'partnerId' | 'contactId' | 'opportunityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'nextStepOn'>
 
-/** FlowMat's, read only. */
+/** `local`: no ERP, so customers are kept here and there are no items or quotes (docs/adr/ADR-003). */
+export interface Settings {
+  master: 'erp' | 'local'
+  userId: string
+}
+
+/** A customer kept here, without an ERP. */
+export interface Customer {
+  customerId: string
+  customerName: string
+  businessNumber: string | null
+  phone: string | null
+  email: string | null
+  active: boolean
+  version: number
+}
+
+export type CustomerInput = Pick<Customer, 'customerName' | 'businessNumber' | 'phone' | 'email' | 'active'>
+
 export interface Project {
   projectId: string
   projectName: string
 }
 
+/** Whom deals and contacts point at: the ERP's partners, or the customers kept here. */
 export interface Partner {
   partnerId: string
   partnerName: string
@@ -106,6 +125,7 @@ export interface Partner {
   active: boolean
 }
 
+/** The ERP's, read only. */
 export interface Item {
   itemId: string
   itemCode: string

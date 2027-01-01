@@ -36,15 +36,16 @@ import org.myweb.flowmat.crm.repository.OpportunityLineRepository;
 import org.myweb.flowmat.crm.repository.OpportunityRepository;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
-import org.myweb.flowmat.crm.flowmat.ProjectAccess;
+import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
 import org.myweb.flowmat.crm.flowmat.SalesOrderView;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.IdGenerator;
 import org.myweb.flowmat.crm.global.paging.ListPredicates;
 import org.myweb.flowmat.crm.global.DocumentNumbers;
-import org.myweb.flowmat.crm.global.StorableText;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,6 +72,7 @@ public class CrmService {
     private final SalesOrderQuery salesOrders;
     private final ItemQuery items;
     private final ProjectAccess access;
+    private final CurrentUser user;
     private final IdGenerator ids;
 
     // Contacts (decision 2).
@@ -78,11 +80,11 @@ public class CrmService {
     /** A partner's contacts, or all of the project's, switched-off ones too, by name. */
     @Transactional(readOnly = true)
     public List<CrmContactResponse> contacts(String projectId, String partnerId) {
-        String project = required(projectId, "projectId");
+        String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> names = partnerNames(project);
         return contacts.findAllByProjectId(project).stream()
-            .filter(one -> blank(partnerId) || partnerId.trim().equals(one.getPartnerId()))
+            .filter(one -> Fields.blank(partnerId) || partnerId.trim().equals(one.getPartnerId()))
             .sorted(Comparator.comparing(CrmContact::getContactName, String.CASE_INSENSITIVE_ORDER))
             .map(one -> contact(one, names)).toList();
     }
@@ -90,18 +92,18 @@ public class CrmService {
     @Transactional
     public CrmContactResponse addContact(CrmContactRequest request) {
         if (request == null) {
-            throw bad("Send the contact.");
+            throw Fields.bad("Send the contact.");
         }
-        String project = required(request.projectId(), "projectId");
+        String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
-        PartnerView partner = partner(project, required(request.partnerId(), "partnerId"));
+        PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         CrmContact contact = new CrmContact();
         contact.setContactId(ids.generate());
         contact.setProjectId(project);
         contact.setPartnerId(partner.partnerId());
         contact.setActive(request.active() == null || request.active());
         contact.setVersion(0);
-        contact.setCreatedBy(access.requireCurrentUserId());
+        contact.setCreatedBy(user.requireId());
         contact.setCreatedAt(now());
         fill(contact, request);
         return contact(contacts.saveAndFlush(contact), partnerNames(project));
@@ -113,7 +115,7 @@ public class CrmService {
         CrmContact contact = contacts.findById(contactId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         access.requireProjectWriteAccess(contact.getProjectId());
         if (request == null) {
-            throw bad("Send the contact.");
+            throw Fields.bad("Send the contact.");
         }
         if (request.expectedVersion() == null || request.expectedVersion() != contact.getVersion()) {
             throw conflict("The contact changed since it was opened; reload it and try again.");
@@ -123,29 +125,23 @@ public class CrmService {
             contact.setActive(request.active());
         }
         contact.setVersion(contact.getVersion() + 1);
-        contact.setUpdatedBy(access.requireCurrentUserId());
+        contact.setUpdatedBy(user.requireId());
         contact.setUpdatedAt(now());
         return contact(contacts.saveAndFlush(contact), partnerNames(contact.getProjectId()));
     }
 
     private void fill(CrmContact contact, CrmContactRequest request) {
-        String name = text(request.contactName(), "contactName", 50);
+        String name = Fields.text(request.contactName(), "contactName", 50);
         if (name == null) {
-            throw bad("Name the contact.");
+            throw Fields.bad("Name the contact.");
         }
-        String phone = text(request.phone(), "phone", 30);
-        if (phone != null && !phone.matches("[0-9+()\\- ]{6,30}")) {
-            throw bad("phone is digits, spaces, +, - and brackets, 6 to 30 of them.");
-        }
-        String email = text(request.email(), "email", 100);
-        if (email != null && !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
-            throw bad("email is like name@example.com.");
-        }
+        String phone = Fields.phone(request.phone());
+        String email = Fields.email(request.email());
         contact.setContactName(name);
-        contact.setJobTitle(text(request.jobTitle(), "jobTitle", 50));
+        contact.setJobTitle(Fields.text(request.jobTitle(), "jobTitle", 50));
         contact.setPhone(phone);
         contact.setEmail(email);
-        contact.setNote(text(request.note(), "note", 500));
+        contact.setNote(Fields.text(request.note(), "note", 500));
     }
 
     // Activities and follow-ups (decisions 3 and 6).
@@ -153,12 +149,12 @@ public class CrmService {
     /** What happened, newest first; a partner or an opportunity keeps only theirs. */
     @Transactional(readOnly = true)
     public List<CrmActivityResponse> activities(String projectId, String partnerId, String opportunityId) {
-        String project = required(projectId, "projectId");
+        String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("projectId", project);
-        wanted.put("partnerId", blank(partnerId) ? null : partnerId.trim());
-        wanted.put("opportunityId", blank(opportunityId) ? null : opportunityId.trim());
+        wanted.put("partnerId", Fields.blank(partnerId) ? null : partnerId.trim());
+        wanted.put("opportunityId", Fields.blank(opportunityId) ? null : opportunityId.trim());
         return activityResponses(project, activities.findAll((root, query, cb) -> ListPredicates.equal(cb, root, wanted)).stream()
             .sorted(Comparator.comparing(CrmActivity::getHappenedOn).thenComparing(CrmActivity::getCreatedAt).reversed())
             .toList());
@@ -167,7 +163,7 @@ public class CrmService {
     /** Next steps not done yet, the earliest date first and those with no date last. */
     @Transactional(readOnly = true)
     public List<CrmActivityResponse> followUps(String projectId) {
-        String project = required(projectId, "projectId");
+        String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         return activityResponses(project, activities.findAllByProjectIdAndNextStepIsNotNullAndNextStepDoneAtIsNull(project).stream()
             .sorted(Comparator.comparing(CrmActivity::getNextStepOn, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -178,50 +174,50 @@ public class CrmService {
     @Transactional
     public CrmActivityResponse log(CrmActivityRequest request) {
         if (request == null) {
-            throw bad("Send the activity.");
+            throw Fields.bad("Send the activity.");
         }
-        String project = required(request.projectId(), "projectId");
+        String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
-        PartnerView partner = partner(project, required(request.partnerId(), "partnerId"));
+        PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         String kind = request.kind() == null ? null : request.kind().trim().toLowerCase(Locale.ROOT);
         if (kind == null || !KINDS.contains(kind)) {
-            throw bad("kind is call, meeting, email, visit or note.");
+            throw Fields.bad("kind is call, meeting, email, visit or note.");
         }
         if (request.happenedOn() == null) {
-            throw bad("happenedOn is required.");
+            throw Fields.bad("happenedOn is required.");
         }
-        String summary = text(request.summary(), "summary", 500);
+        String summary = Fields.text(request.summary(), "summary", 500);
         if (summary == null) {
-            throw bad("Say what happened.");
+            throw Fields.bad("Say what happened.");
         }
-        String nextStep = text(request.nextStep(), "nextStep", 200);
+        String nextStep = Fields.text(request.nextStep(), "nextStep", 200);
         if (nextStep == null && request.nextStepOn() != null) {
-            throw bad("Say what the next step is, or leave its date out.");
+            throw Fields.bad("Say what the next step is, or leave its date out.");
         }
-        if (!blank(request.contactId())) {
+        if (!Fields.blank(request.contactId())) {
             CrmContact contact = contacts.findById(request.contactId().trim()).orElse(null);
             if (contact == null || !contact.getProjectId().equals(project) || !contact.getPartnerId().equals(partner.partnerId())) {
-                throw bad("Choose a contact at " + partner.partnerName() + ".");
+                throw Fields.bad("Choose a contact at " + partner.partnerName() + ".");
             }
         }
-        if (!blank(request.opportunityId())) {
+        if (!Fields.blank(request.opportunityId())) {
             Opportunity opportunity = opportunities.findById(request.opportunityId().trim()).orElse(null);
             if (opportunity == null || !opportunity.getProjectId().equals(project) || !opportunity.getPartnerId().equals(partner.partnerId())) {
-                throw bad("Choose an opportunity with " + partner.partnerName() + ".");
+                throw Fields.bad("Choose an opportunity with " + partner.partnerName() + ".");
             }
         }
         CrmActivity activity = new CrmActivity();
         activity.setActivityId(ids.generate());
         activity.setProjectId(project);
         activity.setPartnerId(partner.partnerId());
-        activity.setContactId(blank(request.contactId()) ? null : request.contactId().trim());
-        activity.setOpportunityId(blank(request.opportunityId()) ? null : request.opportunityId().trim());
+        activity.setContactId(Fields.blank(request.contactId()) ? null : request.contactId().trim());
+        activity.setOpportunityId(Fields.blank(request.opportunityId()) ? null : request.opportunityId().trim());
         activity.setKind(kind);
         activity.setHappenedOn(request.happenedOn());
         activity.setSummary(summary);
         activity.setNextStep(nextStep);
         activity.setNextStepOn(request.nextStepOn());
-        activity.setCreatedBy(access.requireCurrentUserId());
+        activity.setCreatedBy(user.requireId());
         activity.setCreatedAt(now());
         return activityResponses(project, List.of(activities.saveAndFlush(activity))).get(0);
     }
@@ -246,11 +242,11 @@ public class CrmService {
     /** The project's opportunities, newest number first; a stage keeps only those at it, and open only those neither won nor lost. */
     @Transactional(readOnly = true)
     public List<OpportunityResponse> opportunities(String projectId, String stage, boolean open) {
-        String project = required(projectId, "projectId");
+        String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("projectId", project);
-        wanted.put("stage", blank(stage) ? null : stage.trim());
+        wanted.put("stage", Fields.blank(stage) ? null : stage.trim());
         return responses(project, opportunities.findAll((root, query, cb) -> open
                 ? cb.and(ListPredicates.equal(cb, root, wanted), cb.not(root.get("stage").in(Opportunity.WON, Opportunity.LOST)))
                 : ListPredicates.equal(cb, root, wanted)).stream()
@@ -273,16 +269,16 @@ public class CrmService {
     @Transactional
     public OpportunityResponse open(OpportunityRequest request) {
         if (request == null) {
-            throw bad("Send the opportunity.");
+            throw Fields.bad("Send the opportunity.");
         }
-        String project = required(request.projectId(), "projectId");
+        String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
         Opportunity opportunity = new Opportunity();
         opportunity.setOpportunityId(ids.generate());
         opportunity.setProjectId(project);
         opportunity.setVersion(0);
-        opportunity.setOwnerId(access.requireCurrentUserId());
-        opportunity.setCreatedBy(access.requireCurrentUserId());
+        opportunity.setOwnerId(user.requireId());
+        opportunity.setCreatedBy(user.requireId());
         opportunity.setCreatedAt(now());
         List<OpportunityLine> built = fill(opportunity, request, true);
         opportunities.lockKey(KEY + project);
@@ -298,7 +294,7 @@ public class CrmService {
         Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         access.requireProjectWriteAccess(opportunity.getProjectId());
         if (request == null) {
-            throw bad("Send the opportunity.");
+            throw Fields.bad("Send the opportunity.");
         }
         if (request.expectedVersion() == null || request.expectedVersion() != opportunity.getVersion()) {
             throw conflict("The opportunity changed since it was opened; reload it and try again.");
@@ -309,7 +305,7 @@ public class CrmService {
             throw conflict(opportunity.getOpportunityNumber() + " has a quote for its customer; the customer stays.");
         }
         opportunity.setVersion(opportunity.getVersion() + 1);
-        opportunity.setUpdatedBy(access.requireCurrentUserId());
+        opportunity.setUpdatedBy(user.requireId());
         opportunity.setUpdatedAt(now());
         opportunities.saveAndFlush(opportunity);
         if (built != null) {
@@ -327,7 +323,7 @@ public class CrmService {
     public OpportunityResponse linkQuote(String opportunityId, String salesOrderId) {
         Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         access.requireProjectWriteAccess(opportunity.getProjectId());
-        String orderId = required(salesOrderId, "salesOrderId");
+        String orderId = Fields.required(salesOrderId, "salesOrderId");
         if (orderId.equals(opportunity.getSalesOrderId())) {
             return opportunity(opportunity);
         }
@@ -335,9 +331,9 @@ public class CrmService {
             throw conflict(opportunity.getOpportunityNumber() + " has a quote already.");
         }
         SalesOrderView order = salesOrders.find(opportunity.getProjectId(), orderId)
-            .orElseThrow(() -> bad("Choose a quote of this project."));
+            .orElseThrow(() -> Fields.bad("Choose a quote of this project."));
         if (!opportunity.getPartnerId().equals(order.partnerId())) {
-            throw bad(order.orderNumber() + " is for another customer.");
+            throw Fields.bad(order.orderNumber() + " is for another customer.");
         }
         opportunities.findBySalesOrderId(orderId).filter(other -> !other.getOpportunityId().equals(opportunityId)).ifPresent(other -> {
             throw conflict(order.orderNumber() + " belongs to " + other.getOpportunityNumber() + ".");
@@ -347,7 +343,7 @@ public class CrmService {
             opportunity.setStage(Opportunity.PROPOSAL);
         }
         opportunity.setVersion(opportunity.getVersion() + 1);
-        opportunity.setUpdatedBy(access.requireCurrentUserId());
+        opportunity.setUpdatedBy(user.requireId());
         opportunity.setUpdatedAt(now());
         opportunities.saveAndFlush(opportunity);
         return opportunity(opportunity);
@@ -358,31 +354,31 @@ public class CrmService {
      * (decision 8). With lines the expected amount is their total in whole won, rounded half up.
      */
     private List<OpportunityLine> fill(Opportunity opportunity, OpportunityRequest request, boolean opening) {
-        PartnerView partner = partner(opportunity.getProjectId(), required(request.partnerId(), "partnerId"));
+        PartnerView partner = partner(opportunity.getProjectId(), Fields.required(request.partnerId(), "partnerId"));
         if (!partner.customer()) {
-            throw bad(partner.partnerName() + " is not a customer.");
+            throw Fields.bad(partner.partnerName() + " is not a customer.");
         }
-        String title = text(request.title(), "title", 100);
+        String title = Fields.text(request.title(), "title", 100);
         if (title == null) {
-            throw bad("Give the opportunity a title.");
+            throw Fields.bad("Give the opportunity a title.");
         }
         String stage = request.stage() == null || request.stage().isBlank() ? (opening ? Opportunity.LEAD : null)
             : request.stage().trim().toLowerCase(Locale.ROOT);
         if (stage == null || !STAGES.contains(stage)) {
-            throw bad("stage is lead, qualified, proposal, won or lost.");
+            throw Fields.bad("stage is lead, qualified, proposal, won or lost.");
         }
-        String lostReason = text(request.lostReason(), "lostReason", 500);
+        String lostReason = Fields.text(request.lostReason(), "lostReason", 500);
         if (Opportunity.LOST.equals(stage) && lostReason == null) {
-            throw bad("Say why the opportunity was lost.");
+            throw Fields.bad("Say why the opportunity was lost.");
         }
         BigDecimal amount = request.expectedAmount();
         if (amount != null && (amount.signum() < 0 || amount.setScale(0, RoundingMode.DOWN).compareTo(amount) != 0
             || amount.compareTo(new BigDecimal("999999999999999")) > 0)) {
-            throw bad("expectedAmount is whole won, 0 or more.");
+            throw Fields.bad("expectedAmount is whole won, 0 or more.");
         }
         Integer probability = request.probability();
         if (probability != null && (probability < 0 || probability > 100)) {
-            throw bad("probability is a whole percent from 0 to 100.");
+            throw Fields.bad("probability is a whole percent from 0 to 100.");
         }
         List<OpportunityLine> built = request.lines() == null ? (opening ? List.of() : null)
             : lines(opportunity, request.lines());
@@ -390,7 +386,7 @@ public class CrmService {
             List.of(opportunity.getOpportunityId())))) : lineTotal(built);
         if (total != null) {
             if (amount != null && amount.compareTo(total) != 0) {
-                throw bad("With lines the expected amount is their total, " + total.toPlainString() + "; leave it out.");
+                throw Fields.bad("With lines the expected amount is their total, " + total.toPlainString() + "; leave it out.");
             }
             amount = total;
         }
@@ -401,7 +397,7 @@ public class CrmService {
         opportunity.setExpectedAmount(amount == null ? null : amount.setScale(0, RoundingMode.DOWN));
         opportunity.setProbability(probability);
         opportunity.setExpectedCloseOn(request.expectedCloseOn());
-        opportunity.setNote(text(request.note(), "note", 500));
+        opportunity.setNote(Fields.text(request.note(), "note", 500));
         return built;
     }
 
@@ -411,20 +407,20 @@ public class CrmService {
      */
     private List<OpportunityLine> lines(Opportunity opportunity, List<OpportunityLineRequest> sent) {
         if (sent.size() > MAX_LINES) {
-            throw bad("An opportunity has at most " + MAX_LINES + " lines.");
+            throw Fields.bad("An opportunity has at most " + MAX_LINES + " lines.");
         }
         Map<String, ItemView> known = new HashMap<>();
         List<OpportunityLine> built = new ArrayList<>();
         for (int i = 0; i < sent.size(); i++) {
             OpportunityLineRequest line = sent.get(i);
             if (line == null) {
-                throw bad("A line is empty.");
+                throw Fields.bad("A line is empty.");
             }
-            String itemId = required(line.itemId(), "itemId");
+            String itemId = Fields.required(line.itemId(), "itemId");
             ItemView item = known.computeIfAbsent(itemId,
                 id -> items.find(opportunity.getProjectId(), id).orElse(null));
             if (item == null) {
-                throw bad("Line " + (i + 1) + ": choose an item of this project.");
+                throw Fields.bad("Line " + (i + 1) + ": choose an item of this project.");
             }
             OpportunityLine saved = new OpportunityLine();
             saved.setLineId(ids.generate());
@@ -456,17 +452,17 @@ public class CrmService {
     private static BigDecimal decimal(BigDecimal value, String field, boolean zeroAllowed, int lineNo) {
         String where = "Line " + lineNo + ": " + field;
         if (value == null) {
-            throw bad(where + " is required.");
+            throw Fields.bad(where + " is required.");
         }
         if (zeroAllowed ? value.signum() < 0 : value.signum() <= 0) {
-            throw bad(where + (zeroAllowed ? " cannot be below 0." : " must be more than 0."));
+            throw Fields.bad(where + (zeroAllowed ? " cannot be below 0." : " must be more than 0."));
         }
         BigDecimal plain = value.stripTrailingZeros();
         if (plain.scale() > SCALE) {
-            throw bad(where + " has more than four decimals.");
+            throw Fields.bad(where + " has more than four decimals.");
         }
         if (plain.precision() - plain.scale() > MAX_INTEGER_DIGITS) {
-            throw bad(where + " has more than " + MAX_INTEGER_DIGITS + " digits before the decimal point.");
+            throw Fields.bad(where + " has more than " + MAX_INTEGER_DIGITS + " digits before the decimal point.");
         }
         return value.setScale(SCALE, RoundingMode.UNNECESSARY);
     }
@@ -538,35 +534,11 @@ public class CrmService {
     }
 
     private PartnerView partner(String project, String partnerId) {
-        return partners.find(project, partnerId).orElseThrow(() -> bad("Choose a partner of this project."));
+        return partners.find(project, partnerId).orElseThrow(() -> Fields.bad("Choose a partner of this project."));
     }
 
     private static OffsetDateTime now() {
         return OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    private static boolean blank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private static String required(String value, String field) {
-        if (blank(value)) {
-            throw bad(field + " is required.");
-        }
-        return value.trim();
-    }
-
-    private static String text(String value, String field, int max) {
-        StorableText.require(value, field);
-        String trimmed = blank(value) ? null : value.trim();
-        if (trimmed != null && trimmed.length() > max) {
-            throw bad(field + " must be at most " + max + " characters.");
-        }
-        return trimmed;
-    }
-
-    private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
     }
 
     private static BusinessException conflict(String message) {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useFinishStep, useMoveStep } from '../api/queries'
+import { useFinishStep, useMoveStep, useSettings } from '../api/queries'
 import type { Activity, Kind } from '../api/types'
 import { KIND_NAMES, KINDS } from '../model/deal'
 import { addDays, day, due, dueText, today } from '../model/format'
@@ -9,9 +9,11 @@ import { Dialog, messageOf, Problem } from './common'
 /** One next step, to finish or to put off; `place` also says whose it is and links to the deal. */
 export function Step({ projectId, activity, place = false }: { projectId: string; activity: Activity; place?: boolean }) {
   const [open, setOpen] = useState<'finish' | 'move' | null>(null)
+  const me = useSettings().data?.userId
   const when = activity.nextStepOn
   return <li>
     <div><b>{activity.nextStep}</b>
+      {place && me && activity.ownerId !== me && <p className="hint">맡은 사람 {activity.ownerId}</p>}
       {place && <p>{activity.opportunityId
         ? <Link to={`/p/${encodeURIComponent(projectId)}/deals/${encodeURIComponent(activity.opportunityId)}`}>{activity.partnerName ?? '고객'} · {activity.opportunityNumber}</Link>
         : activity.partnerName}{activity.contactName ? ` · ${activity.contactName}` : ''}</p>}

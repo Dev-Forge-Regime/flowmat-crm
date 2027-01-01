@@ -324,7 +324,8 @@ public class CrmService {
         opportunity.setProjectId(project);
         opportunity.setVersion(0);
         String userId = user.requireId();
-        opportunity.setOwnerId(userId);
+        String owner = owner(project, request, userId);
+        opportunity.setOwnerId(owner);
         opportunity.setCreatedBy(userId);
         opportunity.setCreatedAt(now());
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
@@ -351,9 +352,11 @@ public class CrmService {
         String userId = user.requireId();
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         Map<String, ItemView> known = itemsOf(project, request);
+        String owner = owner(project, request, opened.getOwnerId());
         Opportunity saved = transaction.execute(status -> {
             Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             requireVersion(opportunity, request);
+            opportunity.setOwnerId(owner);
             String partnerBefore = opportunity.getPartnerId();
             List<OpportunityLine> built = fill(opportunity, request, false, partner, known);
             if (opportunity.getSalesOrderId() != null && !partnerBefore.equals(opportunity.getPartnerId())) {
@@ -367,6 +370,18 @@ public class CrmService {
             return opportunity;
         });
         return opportunity(saved);
+    }
+
+    /** Who the deal goes to: a member of the project, or whom it has when the request names no one or the same, even if they have left. */
+    private String owner(String project, OpportunityRequest request, String now) {
+        String wanted = Fields.text(request.ownerId(), "ownerId", 50);
+        if (wanted == null || wanted.equals(now)) {
+            return now;
+        }
+        if (access.members(project).stream().noneMatch(one -> one.userId().equals(wanted))) {
+            throw Fields.bad("Choose a member of this project as the owner.");
+        }
+        return wanted;
     }
 
     private static void requireVersion(Opportunity opportunity, OpportunityRequest request) {
@@ -557,13 +572,19 @@ public class CrmService {
         Map<String, String> names = partnerNames(project);
         Map<String, String> contactNames = contacts.findAllById(found.stream().map(CrmActivity::getContactId).filter(Objects::nonNull)
             .distinct().toList()).stream().collect(Collectors.toMap(CrmContact::getContactId, CrmContact::getContactName));
-        Map<String, String> numbers = opportunities.findAllById(found.stream().map(CrmActivity::getOpportunityId)
+        Map<String, Opportunity> deals = opportunities.findAllById(found.stream().map(CrmActivity::getOpportunityId)
             .filter(Objects::nonNull).distinct().toList()).stream()
-            .collect(Collectors.toMap(Opportunity::getOpportunityId, Opportunity::getOpportunityNumber));
-        return found.stream().map(one -> new CrmActivityResponse(one.getActivityId(), one.getProjectId(), one.getPartnerId(),
+            .collect(Collectors.toMap(Opportunity::getOpportunityId, one -> one));
+        return found.stream().map(one -> activityResponse(one, names, contactNames, deals.get(one.getOpportunityId()))).toList();
+    }
+
+    private static CrmActivityResponse activityResponse(CrmActivity one, Map<String, String> names, Map<String, String> contactNames,
+                                                        Opportunity deal) {
+        return new CrmActivityResponse(one.getActivityId(), one.getProjectId(), one.getPartnerId(),
             names.get(one.getPartnerId()), one.getContactId(), contactNames.get(one.getContactId()), one.getOpportunityId(),
-            numbers.get(one.getOpportunityId()), one.getKind(), one.getHappenedOn(), one.getSummary(), one.getNextStep(),
-            one.getNextStepOn(), one.getNextStepDoneAt() != null, one.getNextStepDoneAt(), one.getCreatedBy(), one.getCreatedAt())).toList();
+            deal == null ? null : deal.getOpportunityNumber(), one.getKind(), one.getHappenedOn(), one.getSummary(), one.getNextStep(),
+            one.getNextStepOn(), one.getNextStepDoneAt() != null, one.getNextStepDoneAt(), one.getCreatedBy(), one.getCreatedAt(),
+            deal == null || deal.getOwnerId() == null ? one.getCreatedBy() : deal.getOwnerId());
     }
 
     private OpportunityResponse opportunity(Opportunity one) {

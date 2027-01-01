@@ -94,16 +94,18 @@ public class CrmController {
     public ApiResponse<OpportunityPageResponse> searchOpportunities(@RequestParam(value = "projectId", required = false) String projectId,
                                                                     @RequestParam(value = "stage", required = false) String stage,
                                                                     @RequestParam(value = "q", required = false) String text,
+                                                                    @RequestParam(value = "ownerId", required = false) String ownerId,
                                                                     @RequestParam(value = "limit", required = false) Integer limit,
                                                                     @RequestParam(value = "cursor", required = false) String cursor) {
-        return ApiResponse.ok(opportunitySearch.search(projectId, stage, text, limit, cursor));
+        return ApiResponse.ok(opportunitySearch.search(projectId, stage, text, ownerId, limit, cursor));
     }
 
     /** What the opportunities at each stage add up to; with {@code q}, those the search finds with it. */
     @GetMapping("/opportunities/totals")
     public ApiResponse<List<OpportunityStageTotals>> opportunityTotals(@RequestParam(value = "projectId", required = false) String projectId,
-                                                                       @RequestParam(value = "q", required = false) String text) {
-        return ApiResponse.ok(opportunitySearch.totals(projectId, text));
+                                                                       @RequestParam(value = "q", required = false) String text,
+                                                                       @RequestParam(value = "ownerId", required = false) String ownerId) {
+        return ApiResponse.ok(opportunitySearch.totals(projectId, text, ownerId));
     }
 
     @GetMapping("/opportunities/{opportunityId}")

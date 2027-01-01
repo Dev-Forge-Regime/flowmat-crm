@@ -12,9 +12,10 @@ import java.util.List;
  * @param probability     how likely it is to be won, a whole percent from 0 to 100; null when not judged
  * @param lines           the items it is for (decision 8), at most 200; null keeps the lines it has, empty takes them all off
  * @param lostReason      required when the stage is lost
+ * @param ownerId         who works on it, a member of the project; null keeps whom it has, and is the sender for a new one
  * @param expectedVersion the version the form loaded; null for a new opportunity
  */
 public record OpportunityRequest(String projectId, String partnerId, String title, String stage, BigDecimal expectedAmount,
                                  Integer probability, LocalDate expectedCloseOn, String lostReason, String note,
-                                 List<OpportunityLineRequest> lines, Long expectedVersion) {
+                                 List<OpportunityLineRequest> lines, String ownerId, Long expectedVersion) {
 }

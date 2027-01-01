@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
-import { useChangeDeal, useDeal, useItems, usePartners, useSettings } from '../api/queries'
+import { useChangeDeal, useDeal, useItems, useMembers, usePartners, useSettings } from '../api/queries'
 import { FLOWMAT_URL } from '../api/session'
 import type { Deal, Stage } from '../api/types'
 import { EMPTY_LINE, isOpen, lineForms, ORDER_NAMES, parseLines, parsePercent, parseWon, STAGE_NAMES, STAGES } from '../model/deal'
@@ -64,14 +64,16 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
 
 function formOf(deal: Deal) {
   const text = (value: number | null) => value === null ? '' : number(value)
-  return { partnerId: deal.partnerId, title: deal.title, amount: text(deal.expectedAmount), probability: text(deal.probability),
+  return { partnerId: deal.partnerId, ownerId: deal.ownerId ?? '', title: deal.title, amount: text(deal.expectedAmount), probability: text(deal.probability),
     closeOn: deal.expectedCloseOn ?? '', note: deal.note ?? '', lines: lineForms(deal.lines) }
 }
 
 function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal: Deal; dirty: boolean; onDirty: (dirty: boolean) => void }) {
   const partners = usePartners(projectId)
   const items = useItems(projectId)
-  const erp = useSettings().data?.master === 'erp'
+  const settings = useSettings().data
+  const erp = settings?.master === 'erp'
+  const members = useMembers(projectId).data ?? []
   const change = useChangeDeal(projectId)
   const [form, setForm] = useState(() => formOf(deal))
   const [problem, setProblem] = useState<string | null>(null)
@@ -95,11 +97,16 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
     if (probability === undefined) return setProblem('확률은 0부터 100까지의 정수입니다.')
     setProblem(null)
     change.mutate({ deal, change: { partnerId: form.partnerId, title: form.title.trim(), expectedAmount: expectedAmount ?? null, probability,
-      expectedCloseOn: form.closeOn || null, note: form.note.trim() || null, lines: parsed.lines } }, { onSuccess: () => onDirty(false) })
+      expectedCloseOn: form.closeOn || null, note: form.note.trim() || null, lines: parsed.lines,
+      ownerId: form.ownerId || undefined } }, { onSuccess: () => onDirty(false) })
   }}>
     <label>고객<select value={form.partnerId} disabled={deal.orderNumber !== null} onChange={(event) => set({ partnerId: event.target.value })}>
       {!customers.some((one) => one.partnerId === form.partnerId) && <option value={form.partnerId}>{deal.partnerName ?? form.partnerId}</option>}
       {customers.map((one) => <option key={one.partnerId} value={one.partnerId}>{one.partnerName}</option>)}
+    </select></label>
+    <label>맡은 사람<select value={form.ownerId} onChange={(event) => set({ ownerId: event.target.value })}>
+      {!members.some((one) => one.userId === form.ownerId) && <option value={form.ownerId}>{form.ownerId ? `${form.ownerId} (구성원 아님)` : '정하지 않음'}</option>}
+      {members.map((one) => <option key={one.userId} value={one.userId}>{one.userId}{one.userId === settings?.userId ? ' (나)' : ''}</option>)}
     </select></label>
     <label>제목<input value={form.title} maxLength={100} onChange={(event) => set({ title: event.target.value })} /></label>
     <div className="fields">

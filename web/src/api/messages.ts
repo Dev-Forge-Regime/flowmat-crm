@@ -14,6 +14,7 @@ const KNOWN: [RegExp, string][] = [
   [/does not pass its check digit/, '사업자번호가 맞지 않습니다. 사업자등록증과 대조하세요.'],
   [/^Customers are kept in the ERP/, '고객은 ERP에서 고칩니다.'],
   [/^This next step is done already/, '이미 끝낸 할 일입니다.'],
+  [/^Choose a member of this project/, '이 프로젝트의 구성원에게만 맡길 수 있습니다.'],
   [/^Choose a contact at/, '그 고객의 담당자를 고르세요.'],
 ]
 

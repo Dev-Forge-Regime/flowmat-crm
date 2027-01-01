@@ -12,6 +12,7 @@ import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.access.CurrentUser;
+import org.myweb.flowmat.crm.access.MemberView;
 import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.access.ProjectView;
 import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
@@ -90,6 +91,12 @@ public class FakeFlowMat {
             String user = currentUser.requireId();
             return members.entrySet().stream().filter(one -> one.getValue().containsKey(user))
                 .map(one -> new ProjectView(one.getKey(), one.getKey())).toList();
+        }
+
+        @Override
+        public List<MemberView> members(String projectId) {
+            role(projectId);
+            return members.get(projectId).entrySet().stream().map(one -> new MemberView(one.getKey(), one.getValue())).toList();
         }
 
         @Override

@@ -15,8 +15,9 @@ import java.util.List;
  * @param ownerId         who works on it, a member of the project; null keeps whom it has, and is the sender for a new one
  * @param lostCategory    price, delivery, spec, competitor, customer or other, for a lost deal; null keeps the one it has
  * @param expectedVersion the version the form loaded; null for a new opportunity
+ * @param requestId       only when adding: the screen's id for this request; sent again, it answers what it already made
  */
 public record OpportunityRequest(String projectId, String partnerId, String title, String stage, BigDecimal expectedAmount,
                                  Integer probability, LocalDate expectedCloseOn, String lostReason, String note,
-                                 List<OpportunityLineRequest> lines, String ownerId, String lostCategory, Long expectedVersion) {
+                                 List<OpportunityLineRequest> lines, String ownerId, String lostCategory, Long expectedVersion, String requestId) {
 }

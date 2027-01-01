@@ -89,6 +89,11 @@ class StandaloneIntegrationTest {
         assertThat(made.path("businessNumber").asText()).isEqualTo("123-45-67891");
         call("kim", post("/crm-customers"), customer("HANBIT", null), 409);
         JsonNode second = call("kim", post("/crm-customers"), customer("Hanbit Busan", "123-45-67891"), 200);
+        Map<String, Object> again = customer("Hanbit Daegu", null);
+        again.put("requestId", "r-1");
+        JsonNode daegu = call("kim", post("/crm-customers"), again, 200);
+        assertThat(call("kim", post("/crm-customers"), again, 200)).isEqualTo(daegu);
+        jdbc.update("delete from crm_customer where customer_id = ?", daegu.path("customerId").asText());
         String id = made.path("customerId").asText();
         String path = "/crm-customers/" + id;
         Map<String, Object> change = customer("Hanbit Busan", null);

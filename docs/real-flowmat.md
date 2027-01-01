@@ -41,4 +41,6 @@ For FlowMat to change:
 
 Access tokens last six seconds in these runs, so every journey also renews them.
 
-Not tried: other browsers than Chromium. Still open: when the connection between the browser and this service breaks after a save and before its answer, a contact, an activity or a new deal sent again is saved twice, as these requests carry no id of their own. Changes to a deal or a contact are safe, by their version.
+Not tried: other browsers than Chromium.
+
+Since then: a contact, an activity, a deal or a customer sent again after the connection broke is made once. The screens send a `requestId` with each (V6), and `interrupted.spec.ts` breaks the connection.

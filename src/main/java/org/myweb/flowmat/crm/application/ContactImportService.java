@@ -81,7 +81,7 @@ public class ContactImportService {
             throw Fields.bad("No partner in use is called " + partnerName + ".");
         }
         return crm.newContact(project, partner, new CrmContactRequest(project, partner.partnerId(), row.contactName(), row.jobTitle(),
-            row.phone(), row.email(), row.note(), null, null), userId);
+            row.phone(), row.email(), row.note(), null, null, null), userId);
     }
 
     /** One person at one partner: the same name, and the same phone or e-mail, or neither in the file. */

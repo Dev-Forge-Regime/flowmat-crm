@@ -70,6 +70,22 @@ test('a sign-in that ended keeps what was typed until the person signs in again 
   expect(await summaries()).toEqual(['로그인이 끝난 줄 모름'])
 })
 
+test('a connection that breaks after a save: sent again, it is there once', async ({ page }) => {
+  const { log, story, summaries } = await dealOpen(page)
+  await page.route('**/api/crm-activities', async (route) => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await story.fill('엘리베이터에서 끊김')
+  await log.getByRole('button', { name: '적기' }).click()
+  await expect(log.getByRole('alert')).toContainText('한 번만 저장됩니다')
+  await expect(story).toHaveValue('엘리베이터에서 끊김')
+  expect(await summaries()).toEqual(['엘리베이터에서 끊김'])
+  await log.getByRole('button', { name: '적기' }).click()
+  await expect(story).toHaveValue('')
+  expect(await summaries()).toEqual(['엘리베이터에서 끊김'])
+})
+
 test('FlowMat killed and started again: nothing typed is lost, and it is saved once', async ({ page }) => {
   const { log, story, note, save, summaries, version } = await dealOpen(page)
   await story.fill('꺼진 사이의 통화')

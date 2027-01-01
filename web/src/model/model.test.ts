@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { koreanMessage } from '../api/messages'
 import { withQuery } from '../api/http'
+import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
@@ -99,6 +100,13 @@ it('says refusals in Korean and hides nothing it does not know', () => {
   expect(koreanMessage(400, 'Line 2: choose an item of this project.')).toMatch(/^2번째 줄/)
   expect(koreanMessage(400, 'Something new.')).toContain('Something new.')
   expect(koreanMessage(502, null)).toContain('FlowMat')
+})
+
+it('asks FlowMat to come back here, when it is on this origin', () => {
+  const here = { origin: 'https://x.test', pathname: '/crm/p/a/deals/b', search: '' }
+  expect(signInUrl('', here)).toBe('/?next=%2Fcrm%2Fp%2Fa%2Fdeals%2Fb')
+  expect(signInUrl('https://x.test', here)).toBe('https://x.test/?next=%2Fcrm%2Fp%2Fa%2Fdeals%2Fb')
+  expect(signInUrl('https://flowmat.test', here)).toBe('https://flowmat.test/')
 })
 
 it('leaves unset values out of a query', () => {

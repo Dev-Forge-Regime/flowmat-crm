@@ -35,7 +35,7 @@ The rest agreed: fields, 404 for an unknown project, partner, item list or order
 For FlowMat to change:
 
 1. `userName` on `/project-members` (on its way).
-2. After sign-in, FlowMat stays on its own home. It should go back to where the person came from, such as `/crm/`, for paths of its own origin only.
+2. After sign-in, FlowMat stays on its own home. It should go back to where the person came from, for paths of its own origin only. The sign-in link already sends `/?next=<path>`; FlowMat's side is on its way.
 3. The sales screen opened with `?opportunity=` should read that deal's lines by its id. Today they come only through navigation inside FlowMat, so a quote written from here starts without them.
 4. An item that was deleted cannot be read, so a deal's old line shows no name. A way to read items by id, deleted ones too, would fix it.
 

@@ -15,6 +15,15 @@ export interface SessionSource {
 /** FlowMat's screens, for signing in and writing quotes; the same origin unless the build says otherwise. */
 export const FLOWMAT_URL = (import.meta.env?.VITE_FLOWMAT_URL ?? '').replace(/\/$/, '')
 
+/**
+ * FlowMat's home, asked to come back to this page after signing in. It only takes a path of its own origin, so on another one it is not
+ * asked; a FlowMat that does not know `next` yet stays on its home.
+ */
+export function signInUrl(flowMat: string, here: Pick<Location, 'origin' | 'pathname' | 'search'>): string {
+  const shared = !flowMat || new URL(flowMat, here.origin).origin === here.origin
+  return `${flowMat}/${shared ? `?${new URLSearchParams({ next: here.pathname + here.search })}` : ''}`
+}
+
 async function csrfToken(): Promise<string> {
   const known = document.cookie.split('; ').find((one) => one.startsWith('XSRF-TOKEN='))
   if (known) return decodeURIComponent(known.slice('XSRF-TOKEN='.length))
@@ -48,7 +57,7 @@ export function flowMatSession(): SessionSource {
       }).finally(() => { renewing = null })
       return renewing
     },
-    signInUrl: () => `${FLOWMAT_URL}/`,
+    signInUrl: () => signInUrl(FLOWMAT_URL, window.location),
     async signOut() {
       await inTurn(() => auth('logout'))
       token = null

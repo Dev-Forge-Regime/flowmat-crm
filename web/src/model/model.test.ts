@@ -4,7 +4,7 @@ import { withQuery } from '../api/http'
 import type { Activity, Deal } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon, quietDays } from './deal'
-import { day, due, dueText, groupBy, today, won } from './format'
+import { addDays, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -71,6 +71,7 @@ it('says dates and amounts in Korean', () => {
   expect(['2027-01-07', '2027-01-10', '2027-01-11', '2027-03-01', null].map((one) => dueText(one, now))).toEqual(['3일 지남', '오늘', '내일', '50일 뒤', '날짜 없음'])
   expect(['2027-01-07', '2027-01-10', '2027-01-11', null].map((one) => due(one, now))).toEqual(['late', 'today', 'later', 'undated'])
   expect([day('2027-01-05', now), day('2026-12-31', now)]).toEqual(['1월 5일 (화)', '2026년 12월 31일 (목)'])
+  expect([addDays('2026-12-31', 1), addDays(now, 7)]).toEqual(['2027-01-01', '2027-01-17'])
   expect(won(1234567)).toBe('1,234,567원')
   expect(today(new Date(2027, 0, 3, 0, 5))).toBe('2027-01-03')
   expect(groupBy(['a1', 'b1', 'a2'], (one) => one[0])).toEqual([['a', ['a1', 'a2']], ['b', ['b1']]])

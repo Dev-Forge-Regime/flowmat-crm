@@ -1,20 +1,79 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useFinishStep } from '../api/queries'
-import type { Activity } from '../api/types'
-import { day, due, dueText } from '../model/format'
-import { messageOf, Problem } from './common'
+import { useFinishStep, useMoveStep } from '../api/queries'
+import type { Activity, Kind } from '../api/types'
+import { KIND_NAMES, KINDS } from '../model/deal'
+import { addDays, day, due, dueText, today } from '../model/format'
+import { Dialog, messageOf, Problem } from './common'
 
-/** One next step with its "끝냄"; `place` also says whose it is and links to the deal. */
+/** One next step, to finish or to put off; `place` also says whose it is and links to the deal. */
 export function Step({ projectId, activity, place = false }: { projectId: string; activity: Activity; place?: boolean }) {
-  const finish = useFinishStep(projectId)
+  const [open, setOpen] = useState<'finish' | 'move' | null>(null)
   const when = activity.nextStepOn
   return <li>
     <div><b>{activity.nextStep}</b>
       {place && <p>{activity.opportunityId
         ? <Link to={`/p/${encodeURIComponent(projectId)}/deals/${encodeURIComponent(activity.opportunityId)}`}>{activity.partnerName ?? '고객'} · {activity.opportunityNumber}</Link>
         : activity.partnerName}{activity.contactName ? ` · ${activity.contactName}` : ''}</p>}
-      <p className={due(when) === 'late' ? 'late' : 'hint'}>{when ? `${day(when)} · ` : ''}{dueText(when)}</p>
-      <Problem text={finish.isError ? messageOf(finish.error) : null} /></div>
-    <button type="button" aria-label={`${activity.nextStep} 끝냄`} disabled={finish.isPending} onClick={() => finish.mutate(activity.activityId)}>끝냄</button>
+      <p className={due(when) === 'late' ? 'late' : 'hint'}>{when ? `${day(when)} · ` : ''}{dueText(when)}</p></div>
+    <div className="step-actions"><div className="row">
+      <button type="button" className="quiet" aria-label={`${activity.nextStep} 미루기`} onClick={() => setOpen('move')}>미루기</button>
+      <button type="button" aria-label={`${activity.nextStep} 끝냄`} onClick={() => setOpen('finish')}>끝냄</button></div></div>
+    {open === 'move' && <MoveDialog projectId={projectId} activity={activity} onClose={() => setOpen(null)} />}
+    {open === 'finish' && <FinishDialog projectId={projectId} activity={activity} onClose={() => setOpen(null)} />}
   </li>
+}
+
+interface StepDialog {
+  projectId: string
+  activity: Activity
+  onClose: () => void
+}
+
+function MoveDialog({ projectId, activity, onClose }: StepDialog) {
+  const move = useMoveStep(projectId)
+  const [date, setDate] = useState(activity.nextStepOn ?? '')
+  const to = (nextStepOn: string | null) => move.mutate({ activityId: activity.activityId, nextStepOn }, { onSuccess: onClose })
+  return <Dialog title="할 일 미루기" onClose={onClose}>
+    <form className="stack" onSubmit={(event) => { event.preventDefault(); to(date || null) }}>
+      <p>{activity.nextStep}</p>
+      <p className="row">{([['내일', 1], ['3일 뒤', 3], ['1주 뒤', 7]] as const).map(([name, days]) =>
+        <button key={name} type="button" disabled={move.isPending} onClick={() => to(addDays(today(), days))}>{name}</button>)}</p>
+      <label>다른 날짜<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+      <Problem text={move.isError ? messageOf(move.error) : null} />
+      <p className="row end"><button type="button" onClick={onClose}>그만두기</button>
+        <button type="submit" className="primary" disabled={move.isPending}>{date ? '이 날짜로' : '날짜 없이'}</button></p>
+    </form>
+  </Dialog>
+}
+
+/** Left empty it only finishes the step; what is written is logged as a contact, with the next step if there is one. */
+function FinishDialog({ projectId, activity, onClose }: StepDialog) {
+  const finish = useFinishStep(projectId)
+  const [form, setForm] = useState({ kind: 'call' as Kind, summary: '', nextStep: '', nextStepOn: '' })
+  const [problem, setProblem] = useState<string | null>(null)
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
+  return <Dialog title="할 일 끝내기" onClose={onClose}>
+    <form className="stack" onSubmit={(event) => {
+      event.preventDefault()
+      const summary = form.summary.trim()
+      const nextStep = form.nextStep.trim()
+      if (form.nextStepOn && !nextStep) return setProblem('날짜만 있습니다. 다음 할 일을 적거나 날짜를 지우세요.')
+      setProblem(null)
+      finish.mutate({ activityId: activity.activityId, followUp: !summary && !nextStep ? null : {
+        kind: summary ? form.kind : 'note', happenedOn: today(), summary: summary || `${activity.nextStep} 끝냄`, contactId: activity.contactId,
+        nextStep: nextStep || null, nextStepOn: form.nextStepOn || null } }, { onSuccess: onClose })
+    }}>
+      <p>{activity.nextStep}</p>
+      <label>어떻게 됐나 (비워도 됩니다)<textarea autoFocus rows={2} maxLength={500} value={form.summary} onChange={(event) => set({ summary: event.target.value })} /></label>
+      {form.summary.trim() && <label>종류<select value={form.kind} onChange={(event) => set({ kind: event.target.value as Kind })}>
+        {KINDS.map((one) => <option key={one} value={one}>{KIND_NAMES[one]}</option>)}</select></label>}
+      <div className="fields">
+        <label>다음 할 일<input maxLength={200} value={form.nextStep} onChange={(event) => set({ nextStep: event.target.value })} /></label>
+        <label>언제까지<input type="date" value={form.nextStepOn} onChange={(event) => set({ nextStepOn: event.target.value })} /></label>
+      </div>
+      <Problem text={problem ?? (finish.isError ? messageOf(finish.error) : null)} />
+      <p className="row end"><button type="button" onClick={onClose}>그만두기</button><button type="submit" className="primary" disabled={finish.isPending}>끝내기</button></p>
+    </form>
+  </Dialog>
 }

@@ -33,6 +33,7 @@ test('next steps are grouped by their day and finished here', async ({ page, crm
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['날짜가 지난 일', '오늘 할 일', '앞으로 할 일', '날짜를 정하지 않은 일'])
   await sound(page)
   await page.getByRole('button', { name: '오늘 일 끝냄' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '끝내기' }).click()
   await expect(page.getByText('오늘 날짜로 남은 일이 없습니다.')).toBeVisible()
   await page.getByRole('region', { name: '날짜가 지난 일' }).getByRole('link').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('할 일 모음')

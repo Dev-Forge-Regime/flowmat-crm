@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, Item, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, FollowUp, Item, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -101,7 +101,13 @@ export function useAddActivity(projectId: string) {
 }
 
 export function useFinishStep(projectId: string) {
-  return useCrmMutation(projectId, (activityId: string) => call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/done`, {}))
+  return useCrmMutation(projectId, ({ activityId, followUp }: { activityId: string; followUp: FollowUp | null }) =>
+    call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/done`, { followUp }))
+}
+
+export function useMoveStep(projectId: string) {
+  return useCrmMutation(projectId, ({ activityId, nextStepOn }: { activityId: string; nextStepOn: string | null }) =>
+    call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/reschedule`, { nextStepOn }))
 }
 
 /** Adds a contact, or changes `of` from the version it was read at. */

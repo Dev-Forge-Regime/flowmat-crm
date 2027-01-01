@@ -243,6 +243,49 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         return Map.of("itemId", item, "quantity", new BigDecimal(quantity), "unitPrice", new BigDecimal(unitPrice));
     }
 
+    /** A next step is moved to another day, and finished with what came of it in one go: both are kept, or neither. */
+    @Test
+    void aNextStepIsMovedAndFinishedWithWhatComesNext() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "steps-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.member(project, "viewer-" + tag, "viewer");
+        flowMat.partner(project, "bakery-s-" + tag, "Bakery", true);
+        String deal = call(OWNER, post("/opportunities"), opportunity(project, "bakery-s-" + tag, "Bread", null, null, null), 200)
+            .path("opportunityId").asText();
+        Map<String, Object> first = activity(project, "bakery-s-" + tag, null, deal, "Asked for a price");
+        call(OWNER, post("/crm-activities/" + call(OWNER, post("/crm-activities"), first, 200).path("activityId").asText() + "/reschedule"),
+            Map.of("nextStepOn", "2027-02-01"), 409);
+        first.put("nextStep", "Send the quote");
+        first.put("nextStepOn", "2027-01-05");
+        String path = "/crm-activities/" + call(OWNER, post("/crm-activities"), first, 200).path("activityId").asText();
+
+        call("viewer-" + tag, post(path + "/reschedule"), Map.of("nextStepOn", "2027-01-08"), 403);
+        call(OWNER, post(path + "/reschedule"), null, 400);
+        call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", "soon"), 400);
+        assertEquals("2027-01-08", call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", "2027-01-08"), 200).path("nextStepOn").asText());
+        Map<String, Object> noDay = new HashMap<>();
+        noDay.put("nextStepOn", null);
+        assertTrue(call(OWNER, post(path + "/reschedule"), noDay, 200).path("nextStepOn").isNull());
+
+        Map<String, Object> followUp = new HashMap<>(Map.of("kind", "email", "happenedOn", "2027-01-08", "nextStepOn", "2027-01-15"));
+        call(OWNER, post(path + "/done"), Map.of("followUp", followUp), 400);
+        assertEquals(1, call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200).size());
+        followUp.put("summary", "Sent the quote");
+        followUp.put("nextStep", "Ask what they think");
+        assertTrue(call(OWNER, post(path + "/done"), Map.of("followUp", followUp), 200).path("nextStepDone").asBoolean());
+        JsonNode left = call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200);
+        assertEquals(1, left.size());
+        assertEquals("Ask what they think", left.get(0).path("nextStep").asText());
+        assertEquals(deal, left.get(0).path("opportunityId").asText());
+
+        // Sent again, the plain one changes nothing and the one with a follow-up logs nothing twice.
+        call(OWNER, post(path + "/done"), Map.of("followUp", followUp), 409);
+        call(OWNER, post(path + "/done"), null, 200);
+        call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", "2027-01-20"), 409);
+        assertEquals(3, call(OWNER, get("/crm-activities").param("projectId", project), null, 200).size());
+    }
+
     private static Map<String, Object> contact(String project, String partner, String name, String email, Long expectedVersion) {
         Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "partnerId", partner, "contactName", name));
         body.put("email", email);

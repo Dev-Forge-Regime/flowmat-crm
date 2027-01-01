@@ -9,7 +9,7 @@ import java.time.OffsetDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Something that happened with a partner, and maybe what to do next (FlowMat ADR-060 decision 3, V152). Never changed but for its next step being done. */
+/** Something that happened with a partner, and maybe what to do next (FlowMat ADR-060 decision 3, V152). Never changed but for its next step being done or moved to another day. */
 @Getter
 @Setter
 @Entity

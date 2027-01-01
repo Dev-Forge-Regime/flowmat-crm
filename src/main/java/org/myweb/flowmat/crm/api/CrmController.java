@@ -6,6 +6,8 @@ import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.QuoteLinkRequest;
+import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
+import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
@@ -68,8 +70,16 @@ public class CrmController {
     }
 
     @PostMapping("/crm-activities/{activityId}/done")
-    public ApiResponse<CrmActivityResponse> done(@PathVariable("activityId") String activityId) {
-        return ApiResponse.ok(crm.done(activityId));
+    public ApiResponse<CrmActivityResponse> done(@PathVariable("activityId") String activityId,
+                                                 @RequestBody(required = false) StepDoneRequest request) {
+        return ApiResponse.ok(crm.done(activityId, request == null ? null : request.followUp()));
+    }
+
+    /** Moves a next step not done yet to another day. */
+    @PostMapping("/crm-activities/{activityId}/reschedule")
+    public ApiResponse<CrmActivityResponse> reschedule(@PathVariable("activityId") String activityId,
+                                                       @RequestBody(required = false) StepDateRequest request) {
+        return ApiResponse.ok(crm.reschedule(activityId, request));
     }
 
     @GetMapping("/opportunities")

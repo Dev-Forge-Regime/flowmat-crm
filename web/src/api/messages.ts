@@ -13,6 +13,7 @@ const KNOWN: [RegExp, string][] = [
   [/^businessNumber is ten digits/, '사업자번호는 숫자 열 자리입니다.'],
   [/does not pass its check digit/, '사업자번호가 맞지 않습니다. 사업자등록증과 대조하세요.'],
   [/^Customers are kept in the ERP/, '고객은 ERP에서 고칩니다.'],
+  [/^This next step is done already/, '이미 끝낸 할 일입니다.'],
   [/^Choose a contact at/, '그 고객의 담당자를 고르세요.'],
 ]
 

@@ -1,30 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import { apiOf, DEMO, flowMat, signIn, sql } from './support'
 
 const TAG = Date.now().toString(36)
-const DEMO = { user: 'demo-owner', password: 'demo1234' }
 const VIEWER = `viewer-${TAG}`
-
-/** FlowMat's database of this run only, in the container the script started. */
-function sql(statement: string) {
-  execFileSync('docker', ['exec', process.env.FLOWMAT_DB!, 'psql', '-U', 'flowmat', '-d', 'flowmat', '-v', 'ON_ERROR_STOP=1', '-c', statement])
-}
-
-/** Signs in on FlowMat's own screen and gives its API as that user. */
-async function signIn(page: Page, user: string) {
-  await page.goto('/')
-  await page.locator('input').nth(0).fill(user)
-  await page.locator('input[type="password"]').fill(DEMO.password)
-  const answer = page.waitForResponse((one) => new URL(one.url()).pathname === '/api/auth/login')
-  await page.getByRole('button', { name: 'Log in', exact: true }).click()
-  const token = (await (await answer).json()).data.accessToken as string
-  await expect(page.getByRole('button', { name: 'Logout', exact: true })).toBeVisible()
-  return async <T = Record<string, never>>(method: string, path: string, data?: object): Promise<T> => {
-    const response = await page.request.fetch(`/api${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data })
-    expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(200)
-    return (await response.json()).data
-  }
-}
 
 test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does when refused or left alone', async ({ page, browser }) => {
   await test.step('no one signed in is sent to FlowMat, and comes back signed in', async () => {
@@ -32,14 +10,15 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
     await page.getByRole('link', { name: 'FlowMat에서 로그인' }).click()
     await expect(page.locator('input[type="password"]')).toBeVisible()
   })
-  const api = await signIn(page, DEMO.user)
-  const project = (await api<{ projectId: string }>('POST', '/projects', { projectName: `CRM ${TAG}`, ownerId: DEMO.user })).projectId
+  await signIn(page)
+  const api = (await apiOf()).call
+  const project = (await api<{ projectId: string }>('POST', '/projects', { projectName: `CRM ${TAG}`, ownerId: DEMO })).projectId
   const partner = (await api<{ partnerId: string }>('POST', '/partners', { projectId: project, partnerName: '한빛기계', customer: true })).partnerId
   const old = (await api<{ partnerId: string; version: number }>('POST', '/partners', { projectId: project, partnerName: '옛거래처', customer: true }))
   await api('PUT', `/partners/${old.partnerId}`, { partnerName: '옛거래처', customer: true, active: false, expectedVersion: old.version })
   const item = (await api<{ itemId: string }>('POST', '/items', { projectId: project, itemCode: `BR-${TAG}`, itemName: '브래킷', itemType: 'finished_good', unitId: 'unit_ea' })).itemId
   sql(`insert into users(user_id,user_name,user_email,user_pwd,user_birth,user_tel) select '${VIEWER}','Viewer','${VIEWER}@test.local',user_pwd,user_birth,user_tel
-    from users where user_id='${DEMO.user}'; insert into project_member(project_member_id,project_id,user_id,project_role) values('${VIEWER}','${project}','${VIEWER}','viewer')`)
+    from users where user_id='${DEMO}'; insert into project_member(project_member_id,project_id,user_id,project_role) values('${VIEWER}','${project}','${VIEWER}','viewer')`)
 
   await test.step('projects, partners, members and items are FlowMat\'s', async () => {
     await page.goto('/crm/')
@@ -107,7 +86,7 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
 
   await test.step('a FlowMat that hangs is said so within seconds, and what was typed is kept', async () => {
     await page.getByRole('textbox', { name: '메모' }).fill('끊긴 사이에 적음')
-    process.kill(Number(process.env.FLOWMAT_PID), 'SIGSTOP')
+    flowMat.signal('SIGSTOP')
     try {
       const since = Date.now()
       await page.getByRole('button', { name: '저장' }).click()
@@ -115,7 +94,7 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
       expect(Date.now() - since).toBeLessThan(10_000)
       await expect(page.getByRole('textbox', { name: '메모' })).toHaveValue('끊긴 사이에 적음')
     } finally {
-      process.kill(Number(process.env.FLOWMAT_PID), 'SIGCONT')
+      flowMat.signal('SIGCONT')
     }
     await page.getByRole('button', { name: '저장' }).click()
     await expect(page.getByRole('button', { name: '저장' })).toBeDisabled({ timeout: 15_000 })

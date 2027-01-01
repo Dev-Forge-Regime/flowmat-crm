@@ -15,7 +15,9 @@ logs=$(mktemp -d)
 containers=()
 pids=()
 cleanup() {
-  for pid in "${pids[@]}"; do kill -CONT "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true; done
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # Killed after the loop that would wait for it; it may be suspended.
+  if [ -e "$logs/flowmat.pid" ]; then kill -KILL "$(cat "$logs/flowmat.pid")" 2>/dev/null || true; fi
   for id in "${containers[@]}"; do docker rm -f "$id" >/dev/null || true; done
   echo "logs: $logs"
 }
@@ -37,11 +39,24 @@ wait_for "The CRM's Postgres" docker exec "$crm_db" pg_isready -h 127.0.0.1 -U c
 
 flowmat_port=$(free_port); crm_port=$(free_port); web_port=$(free_port)
 origin="http://127.0.0.1:$web_port"
-(cd "$logs" && exec env DB_URL="jdbc:postgresql://127.0.0.1:$(port_of "$flowmat_db" 5432)/flowmat" DB_USERNAME=flowmat DB_PASSWORD="$password" \
-  REDIS_HOST=127.0.0.1 REDIS_PORT="$(port_of "$redis" 6379)" JWT_SECRET="$(secret)" MAIL_HOST=127.0.0.1 MAIL_PORT=9 MAIL_USERNAME=none MAIL_PASSWORD=none \
-  AUTH_LOGIN_ACCOUNT_LIMIT=100 AUTH_LOGIN_IP_LIMIT=200 FRONTEND_URL="$origin" APP_OAUTH2_REDIRECT_URI="$origin/oauth2/success" APP_CORS_ALLOWED_ORIGINS="$origin" \
-  java -jar "$flowmat_jar" --spring.profiles.active=dev --server.port="$flowmat_port" --server.address=127.0.0.1) >"$logs/flowmat.log" 2>&1 &
-flowmat_pid=$!; pids+=("$flowmat_pid")
+flowmat_jdbc="jdbc:postgresql://127.0.0.1:$(port_of "$flowmat_db" 5432)/flowmat"; redis_port=$(port_of "$redis" 6379); jwt_secret=$(secret)
+# Runs FlowMat, and again with the same settings when a test that killed it makes the file "restart". Access tokens last seconds, so every
+# journey outlives some.
+run_flowmat() {
+  cd "$logs"
+  while :; do
+    DB_URL=$flowmat_jdbc DB_USERNAME=flowmat DB_PASSWORD=$password REDIS_HOST=127.0.0.1 REDIS_PORT=$redis_port JWT_SECRET=$jwt_secret JWT_ACCESS_EXPIRY=6 \
+      MAIL_HOST=127.0.0.1 MAIL_PORT=9 MAIL_USERNAME=none MAIL_PASSWORD=none AUTH_LOGIN_ACCOUNT_LIMIT=1000 AUTH_LOGIN_IP_LIMIT=1000 \
+      FRONTEND_URL=$origin APP_OAUTH2_REDIRECT_URI=$origin/oauth2/success APP_CORS_ALLOWED_ORIGINS=$origin \
+      java -jar "$flowmat_jar" --spring.profiles.active=dev --server.port="$flowmat_port" --server.address=127.0.0.1 &
+    echo "$!" >flowmat.pid
+    wait "$!" || true
+    until [ -e restart ]; do sleep 0.2; done
+    rm restart
+  done
+}
+run_flowmat >"$logs/flowmat.log" 2>&1 &
+pids+=("$!")
 (cd "$crm" && ./gradlew -q bootJar) >"$logs/build.log" 2>&1
 (cd "$crm/web" && CRM_WEB_BASE=/crm/ npx vite build --outDir dist-crm) >>"$logs/build.log" 2>&1
 CRM_DB_URL="jdbc:postgresql://127.0.0.1:$(port_of "$crm_db" 5432)/crm" CRM_DB_USERNAME=crm CRM_DB_PASSWORD="$password" CRM_PORT="$crm_port" CRM_MASTER=erp \
@@ -54,4 +69,4 @@ wait_for FlowMat curl -fs "http://127.0.0.1:$flowmat_port/api/actuator/health/re
 wait_for "The CRM" curl -fs "http://127.0.0.1:$crm_port/actuator/health"
 
 cd "$crm/web"
-REAL_ORIGIN=$origin FLOWMAT_PID=$flowmat_pid FLOWMAT_DB=$flowmat_db npx playwright test --config playwright.real.config.ts "${@:2}"
+REAL_ORIGIN=$origin FLOWMAT_RUN=$logs FLOWMAT_DB=$flowmat_db npx playwright test --config playwright.real.config.ts "${@:2}"

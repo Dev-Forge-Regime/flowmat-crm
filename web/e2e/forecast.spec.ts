@@ -1,0 +1,21 @@
+import { dayFrom, expect, sound, test, TODAY } from './support'
+
+test('deals add up by month, with late and undated ones apart', async ({ page, crm }) => {
+  await crm.deal('이번 달 기회', { expectedAmount: 1_000_000, probability: 50, expectedCloseOn: TODAY })
+  await crm.deal('늦은 기회', { expectedAmount: 300_000, expectedCloseOn: dayFrom(-40) })
+  await crm.deal('날짜 없는 기회')
+  const won = await crm.deal('따낸 기회', { expectedAmount: 2_000_000 })
+  await crm.send('put', `/opportunities/${won.opportunityId}`, { partnerId: crm.partner('hanbit'), title: '따낸 기회', stage: 'won', expectedAmount: 2_000_000, expectedVersion: 0 })
+  await crm.open('board')
+  await page.getByRole('link', { name: '예측' }).click()
+  const now = page.getByRole('row', { name: /이번 달/ })
+  await expect(now).toContainText('1건')
+  await expect(now).toContainText('1,000,000원')
+  await expect(now).toContainText('500,000원')
+  await expect(now).toContainText('2,000,000원 (1건)')
+  await expect(page.getByRole('region', { name: '마감이 지난 기회' })).toContainText('40일 지남')
+  await expect(page.getByRole('region', { name: '마감을 정하지 않은 기회' }).getByRole('link')).toHaveText('날짜 없는 기회')
+  await sound(page)
+  await page.getByLabel('화면 밝기').selectOption('dark')
+  await sound(page)
+})

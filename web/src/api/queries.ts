@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Item, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, Item, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -32,6 +32,14 @@ export function useItems(projectId: string) {
 
 export function useMembers(projectId: string) {
   return useQuery({ queryKey: ['members', projectId], queryFn: () => call<Member[]>('GET', withQuery('/crm-members', { projectId })) })
+}
+
+export function useForecast(projectId: string, ownerId: string | null) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return useQuery({
+    queryKey: ['crm', projectId, 'forecast', ownerId],
+    queryFn: () => call<Forecast>('GET', withQuery('/opportunities/forecast', { projectId, ownerId, zone })),
+  })
 }
 
 /** What to call a user: their name, or their id when there is none or they have left the project. */

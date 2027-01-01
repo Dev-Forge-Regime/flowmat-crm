@@ -30,6 +30,7 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET | `/crm-follow-ups` (`projectId`) |
 | GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
 | GET | `/opportunities/search` (`projectId`, `stage`, `q`, `ownerId`, `limit`, `cursor`) |
+| GET | `/opportunities/forecast` (`projectId`, `ownerId`, `zone`) |
 | GET | `/opportunities/totals` (`projectId`, `q`, `ownerId`) |
 | GET·PUT | `/opportunities/{opportunityId}` |
 | GET | `/opportunities/{opportunityId}/changes` |

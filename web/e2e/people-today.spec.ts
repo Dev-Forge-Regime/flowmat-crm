@@ -51,5 +51,5 @@ test('projects are listed, and signing out ends the session', async ({ page, crm
 test('with an ERP there is no customer screen of our own', async ({ page, crm }) => {
   await crm.open('customers')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('영업 단계')
-  await expect(page.getByRole('navigation', { name: '화면' }).getByRole('link')).toHaveText(['오늘 할 일', '영업 단계', '담당자'])
+  await expect(page.getByRole('navigation', { name: '화면' }).getByRole('link')).toHaveText(['오늘 할 일', '영업 단계', '예측', '담당자'])
 })

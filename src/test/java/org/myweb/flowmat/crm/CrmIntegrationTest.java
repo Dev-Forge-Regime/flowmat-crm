@@ -276,6 +276,66 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, get("/opportunities/none/changes"), null, 404);
     }
 
+    /** Open deals count in the month they are to close, late and undated ones apart; won ones in the month they were won. */
+    @Test
+    void dealsAddUpByMonth() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "months-" + tag;
+        String partner = "bakery-m-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.partner(project, partner, "Bakery", true);
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        String thisMonth = java.time.YearMonth.from(today).toString();
+        String lastMonth = java.time.YearMonth.from(today).minusMonths(1).toString();
+        forecastDeal(project, partner, "1001", 50, today, null);
+        forecastDeal(project, partner, "300", null, today, null);
+        forecastDeal(project, partner, "70", 100, today.minusDays(1), null);
+        forecastDeal(project, partner, null, 10, null, null);
+        forecastDeal(project, partner, "9", 100, LocalDate.of(2099, 12, 31), null);
+        forecastDeal(project, partner, "5000", 100, today, "lost");
+        // Won just now, though it was to close long ago; made as won with no change kept, by its expected close; too long ago.
+        String won = forecastDeal(project, partner, "2000", null, LocalDate.of(2020, 1, 1), null);
+        Map<String, Object> close = opportunity(project, partner, "Deal", "won", "2000", 0L);
+        call(OWNER, put("/opportunities/" + won), close, 200);
+        forecastDeal(project, partner, "400", null, LocalDate.parse(lastMonth + "-15"), "won");
+        forecastDeal(project, partner, "800", null, LocalDate.of(2020, 1, 1), "won");
+
+        JsonNode forecast = call(OWNER, get("/opportunities/forecast").param("projectId", project), null, 200);
+        assertEquals(today.toString(), forecast.path("today").asText());
+        assertEquals(6, forecast.path("months").size());
+        JsonNode now = forecast.path("months").get(2);
+        assertEquals(thisMonth + " 2 1301 500 1 1 2000", month(now));
+        assertEquals(lastMonth + " 0 0 0 0 1 400", month(forecast.path("months").get(1)));
+        assertEquals("2099-12 1 9 9 0 0 0", month(forecast.path("months").get(5)));
+        assertEquals("1 70 70 0", open(forecast.path("late")));
+        assertEquals("1 0 0 1", open(forecast.path("undated")));
+
+        JsonNode none = call(OWNER, get("/opportunities/forecast").param("projectId", project).param("ownerId", "lee").param("zone", "America/New_York"), null, 200);
+        assertEquals(5, none.path("months").size());
+        assertEquals("0 0 0 0", open(none.path("late")));
+        for (String zone : List.of("Mars/Base", "+09:00", "UTC+9")) {
+            call(OWNER, get("/opportunities/forecast").param("projectId", project).param("zone", zone), null, 400);
+        }
+        call(OWNER, get("/opportunities/forecast"), null, 400);
+        call("unrelated-user", get("/opportunities/forecast").param("projectId", project), null, 403);
+    }
+
+    private String forecastDeal(String project, String partner, String amount, Integer probability, LocalDate closeOn, String stage) throws Exception {
+        Map<String, Object> body = opportunity(project, partner, "Deal", stage, amount, null);
+        body.put("probability", probability);
+        body.put("expectedCloseOn", closeOn == null ? null : closeOn.toString());
+        body.put("lostReason", "Price");
+        return call(OWNER, post("/opportunities"), body, 200).path("opportunityId").asText();
+    }
+
+    private static String month(JsonNode one) {
+        return one.path("month").asText() + " " + open(one.path("open")) + " " + one.path("wonCount").asText() + " " + one.path("wonAmount").asText();
+    }
+
+    private static String open(JsonNode one) {
+        return one.path("count").asText() + " " + one.path("amount").asText() + " " + one.path("weighted").asText() + " " + one.path("unjudged").asText();
+    }
+
     /** A deal is given to another member, its next steps go with it, and each can ask for only theirs. */
     @Test
     void aDealIsGivenToAnotherMember() throws Exception {

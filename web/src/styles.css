@@ -72,6 +72,12 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 .step-actions { display: grid; gap: 8px; justify-items: end; flex: none; }
 .step-actions .row { justify-content: flex-end; flex-wrap: nowrap; }
 
+.sums { width: 100%; border-collapse: collapse; background: var(--surface); font-variant-numeric: tabular-nums; }
+.sums :is(th, td) { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); }
+.sums th:first-child { text-align: left; white-space: nowrap; }
+.sums thead th { font-size: .875rem; font-weight: 400; color: var(--soft); }
+.sums .now { background: var(--accent-soft); }
+
 .tabs { display: none; }
 .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .column { background: var(--sunken); border-radius: 8px; padding: 12px; min-height: 240px; border: 2px solid transparent; }
@@ -117,6 +123,13 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .split { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
+  /* Each month is a block with its sums under it, each named, as the columns do not fit. */
+  .sums :is(tbody, tr, th, td) { display: block; }
+  .sums thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sums tr { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .sums :is(th, td) { padding: 2px 0; border: 0; }
+  .sums td { display: flex; justify-content: space-between; gap: 12px; }
+  .sums td::before { content: attr(data-name); color: var(--soft); }
   .top nav { order: 1; width: 100%; } .top nav a { flex: 1; text-align: center; }
   .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .line label:first-child { grid-column: 1 / -1; } .line button { grid-column: 1 / -1; justify-self: end; }
 }

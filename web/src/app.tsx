@@ -8,6 +8,7 @@ import { Board } from './ui/Board'
 import { Failure, Loading } from './ui/common'
 import { Contacts } from './ui/Contacts'
 import { Customers } from './ui/Customers'
+import { DealList } from './ui/DealList'
 import { DealPage } from './ui/DealPage'
 import { ForecastPage } from './ui/Forecast'
 import { SearchBox, SearchPage } from './ui/Search'
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
     { path: 'p/:projectId', element: <ProjectFrame />, children: [
       { index: true, element: <Navigate to="board" replace /> },
       { path: 'board', element: <Board /> },
+      { path: 'deals', element: <DealList /> },
       { path: 'deals/:dealId', element: <DealPage /> },
       { path: 'forecast', element: <ForecastPage /> },
       { path: 'contacts', element: <Contacts /> },

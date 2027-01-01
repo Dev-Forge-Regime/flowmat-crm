@@ -499,6 +499,73 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call("unrelated-user", get("/crm-members").param("projectId", project), null, 403);
     }
 
+    /** Many deals change at once or none does, and each keeps the change in its own history. */
+    @Test
+    void manyDealsChangeAtOnceOrNotAtAll() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "bulk-" + tag;
+        String elsewhere = "bulk-other-" + tag;
+        String lee = "lee-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.project(elsewhere, OWNER);
+        flowMat.member(project, lee, "viewer");
+        flowMat.partner(project, "b-" + tag, "Bakery", true);
+        flowMat.partner(elsewhere, "e-" + tag, "Bakery", true);
+        List<String> made = new java.util.ArrayList<>();
+        for (String title : List.of("Bread", "Cake", "Pie")) {
+            made.add(call(OWNER, post("/opportunities"), opportunity(project, "b-" + tag, title, null, "1000", null), 200).path("opportunityId").asText());
+        }
+        String other = call(OWNER, post("/opportunities"), opportunity(elsewhere, "e-" + tag, "Bun", null, "1", null), 200).path("opportunityId").asText();
+        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "change", "closeOn", "expectedCloseOn", "2027-03-31"));
+
+        // One of another project, one read before it changed, one sent twice, or none: nothing changes.
+        body.put("deals", List.of(deal(made.get(0), 0), deal(other, 0)));
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        body.put("deals", List.of(deal(made.get(0), 0), deal(made.get(1), 7)));
+        call(OWNER, post("/opportunities/bulk"), body, 409);
+        body.put("deals", List.of(deal(made.get(0), 0), deal(made.get(0), 0)));
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        body.put("deals", List.of());
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        body.put("deals", made.stream().map(one -> deal(one, 0)).toList());
+        call(lee, post("/opportunities/bulk"), body, 403);
+        body.put("change", "stage");
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        for (String one : made) {
+            JsonNode still = call(OWNER, get("/opportunities/" + one), null, 200);
+            assertEquals(0, still.path("version").asInt());
+            assertTrue(still.path("expectedCloseOn").isNull());
+        }
+
+        body.put("change", "closeOn");
+        assertEquals(3, call(OWNER, post("/opportunities/bulk"), body, 200).asInt());
+        call(OWNER, post("/opportunities/bulk"), body, 409);
+        // Those that are so already are left alone, and only the field asked for changes.
+        body.put("deals", made.stream().map(one -> deal(one, 1)).toList());
+        assertEquals(0, call(OWNER, post("/opportunities/bulk"), body, 200).asInt());
+        body.put("change", "owner");
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        body.put("ownerId", "stranger");
+        call(OWNER, post("/opportunities/bulk"), body, 400);
+        body.put("ownerId", lee);
+        body.remove("expectedCloseOn");
+        assertEquals(3, call(OWNER, post("/opportunities/bulk"), body, 200).asInt());
+        for (String one : made) {
+            JsonNode now = call(OWNER, get("/opportunities/" + one), null, 200);
+            assertEquals(lee, now.path("ownerId").asText());
+            assertEquals("2027-03-31", now.path("expectedCloseOn").asText());
+            assertEquals(2, now.path("version").asInt());
+            JsonNode changes = call(OWNER, get("/opportunities/" + one + "/changes"), null, 200);
+            assertEquals(2, changes.size());
+            assertEquals("owner", changes.get(0).path("field").asText());
+            assertEquals("2027-03-31", changes.get(1).path("to").asText());
+        }
+    }
+
+    private static Map<String, Object> deal(String id, long version) {
+        return Map.of("opportunityId", id, "expectedVersion", version);
+    }
+
     /** A next step is moved to another day, and finished with what came of it in one go: both are kept, or neither. */
     @Test
     void aNextStepIsMovedAndFinishedWithWhatComesNext() throws Exception {

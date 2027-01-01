@@ -1,7 +1,9 @@
 package org.myweb.flowmat.crm.api;
 
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.myweb.flowmat.crm.api.dto.request.BulkChangeRequest;
 import org.myweb.flowmat.crm.api.dto.request.ContactImportRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
@@ -14,6 +16,7 @@ import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse;
 import org.myweb.flowmat.crm.api.dto.response.LostReasonTotals;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityListResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
@@ -123,6 +126,27 @@ public class CrmController {
                                                                     @RequestParam(value = "limit", required = false) Integer limit,
                                                                     @RequestParam(value = "cursor", required = false) String cursor) {
         return ApiResponse.ok(opportunitySearch.search(projectId, stage, text, ownerId, limit, cursor));
+    }
+
+    /** A sorted list of the opportunities that match, for a table or an export; see {@link OpportunitySearchService#list}. */
+    @GetMapping("/opportunities/list")
+    public ApiResponse<OpportunityListResponse> listOpportunities(@RequestParam(value = "projectId", required = false) String projectId,
+                                                                  @RequestParam(value = "stage", required = false) String stage,
+                                                                  @RequestParam(value = "q", required = false) String text,
+                                                                  @RequestParam(value = "ownerId", required = false) String ownerId,
+                                                                  @RequestParam(value = "closeFrom", required = false) LocalDate closeFrom,
+                                                                  @RequestParam(value = "closeTo", required = false) LocalDate closeTo,
+                                                                  @RequestParam(value = "undated", defaultValue = "false") boolean undated,
+                                                                  @RequestParam(value = "sort", required = false) String sort,
+                                                                  @RequestParam(value = "limit", required = false) Integer limit,
+                                                                  @RequestParam(value = "page", required = false) Integer page) {
+        return ApiResponse.ok(opportunitySearch.list(projectId, stage, text, ownerId, closeFrom, closeTo, undated, sort, limit, page));
+    }
+
+    /** One change to many opportunities, all or none; answers how many it changed. */
+    @PostMapping("/opportunities/bulk")
+    public ApiResponse<Integer> changeMany(@RequestBody(required = false) BulkChangeRequest request) {
+        return ApiResponse.ok(crm.changeMany(request));
     }
 
     /** What the opportunities at each stage add up to; with {@code q}, those the search finds with it. */

@@ -54,3 +54,14 @@ export function groupBy<T, K extends string>(rows: T[], key: (row: T) => K): [K,
   for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row])
   return [...groups]
 }
+
+export type CloseIn = 'late' | 'this' | 'next' | 'none'
+
+/** The days an expected close is in: before today, this month, next month, or on none. */
+export function closeRange(close: CloseIn, now = today()): { closeFrom?: string; closeTo?: string; undated?: string } {
+  if (close === 'none') return { undated: 'true' }
+  if (close === 'late') return { closeTo: addDays(now, -1) }
+  const start = (months: number) => new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1 + months, 1)).toISOString().slice(0, 10)
+  const first = close === 'this' ? 0 : 1
+  return { closeFrom: start(first), closeTo: addDays(start(first + 1), -1) }
+}

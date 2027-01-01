@@ -64,7 +64,8 @@ export function Board() {
   const failed = [working, totals, closed.won, closed.lost, steps].find((one) => one.isError)
   const sums = openTotals(totals.data ?? [])
   return <main id="main" className="page wide">
-    <div className="title"><h1>영업 단계</h1><button type="button" className="primary" onClick={() => setAdding(true)}>새 기회</button></div>
+    <div className="title"><h1>영업 단계</h1><div className="row"><Link className="button" to={`../deals${mine.ownerId ? `?${new URLSearchParams({ ownerId: mine.ownerId })}` : ''}`}>목록으로 보기</Link>
+      <button type="button" className="primary" onClick={() => setAdding(true)}>새 기회</button></div></div>
     {totals.isSuccess && <p className="summary">진행 중 <b>{sums.count}건</b> · <b>{won(sums.amount)}</b> · 예측 <b>{won(sums.weighted)}</b>
       {sums.unjudged > 0 && <span className="hint"> ({sums.unjudged}건은 금액이나 확률이 없어 예측에서 빠짐)</span>}</p>}
     <div className="row"><label className="check"><input type="checkbox" checked={mine.on} onChange={(event) => mine.set(event.target.checked)} />내 기회만</label>

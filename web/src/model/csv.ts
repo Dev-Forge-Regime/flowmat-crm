@@ -75,3 +75,19 @@ export function readRows(table: string[][], columns: Column[]): { rows: FileRow[
 export function templateHref(columns: Column[]): string {
   return `data:text/csv;charset=utf-8,${encodeURIComponent(`\uFEFF${columns.map((one) => one.name).join(',')}\r\n`)}`
 }
+
+/**
+ * A cell for a file a spreadsheet opens: quoted where it must be, and never read as a formula. A text that starts like one, which someone
+ * may have typed into a title to run on the reader's machine, gets a ' before it.
+ */
+export function csvCell(value: string | number | null): string {
+  if (typeof value === 'number') return String(value)
+  const text = value ?? ''
+  const safe = /^[\s]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/.test(text) ? `'${text}` : text
+  return /[",\r\n\t;']/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
+/** With the mark that makes Excel read it as Korean. */
+export function csvFile(rows: (string | number | null)[][]): string {
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
+}

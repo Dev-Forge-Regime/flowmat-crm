@@ -313,7 +313,9 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         JsonNode none = call(OWNER, get("/opportunities/forecast").param("projectId", project).param("ownerId", "lee").param("zone", "America/New_York"), null, 200);
         assertEquals(5, none.path("months").size());
         assertEquals("0 0 0 0", open(none.path("late")));
-        call(OWNER, get("/opportunities/forecast").param("projectId", project).param("zone", "Mars/Base"), null, 400);
+        for (String zone : List.of("Mars/Base", "+09:00", "UTC+9")) {
+            call(OWNER, get("/opportunities/forecast").param("projectId", project).param("zone", zone), null, 400);
+        }
         call(OWNER, get("/opportunities/forecast"), null, 400);
         call("unrelated-user", get("/opportunities/forecast").param("projectId", project), null, 403);
     }

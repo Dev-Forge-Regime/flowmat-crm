@@ -1,7 +1,6 @@
 package org.myweb.flowmat.crm.application;
 
 import java.math.BigDecimal;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -85,11 +84,12 @@ public class ForecastService {
         }).toList(), late, undated);
     }
 
+    /** Region names only: PostgreSQL reads an offset such as +09:00 with its sign the other way round, and would count other days. */
     private static ZoneId zone(String name) {
-        try {
-            return ZoneId.of(name == null ? "Asia/Seoul" : name);
-        } catch (DateTimeException e) {
+        String wanted = name == null ? "Asia/Seoul" : name;
+        if (!ZoneId.getAvailableZoneIds().contains(wanted)) {
             throw Fields.bad("zone is a time zone like Asia/Seoul.");
         }
+        return ZoneId.of(wanted);
     }
 }

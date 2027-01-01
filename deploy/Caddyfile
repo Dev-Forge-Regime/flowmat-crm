@@ -1,0 +1,24 @@
+# One site: the CRM's screens under /crm/, its API under /api/crm-* and /api/opportunities*, and FlowMat for everything else.
+# SITE is a name such as https://erp.example.com, for which Caddy gets a certificate by itself, or http://localhost for a trial.
+{$SITE} {
+	encode zstd gzip
+
+	@crm path /crm /crm/*
+	handle @crm {
+		header X-Content-Type-Options nosniff
+		header X-Frame-Options DENY
+		header Referrer-Policy strict-origin-when-cross-origin
+		reverse_proxy crm:8081
+	}
+
+	@crmApi path /api/crm-* /api/opportunities /api/opportunities/*
+	handle @crmApi {
+		# The service has no /api of its own.
+		uri strip_prefix /api
+		reverse_proxy crm:8081
+	}
+
+	handle {
+		reverse_proxy {$FLOWMAT_ORIGIN}
+	}
+}

@@ -1,0 +1,52 @@
+# The CRM with a database of its own, and one site for it and FlowMat: FlowMat at /, the CRM at /crm/ (docs/install.md).
+# An example to copy and change, not a deployment of ours. Settings: copy deploy/env.example to deploy/.env and fill it in.
+#   docker compose -f deploy/compose.example.yaml --env-file deploy/.env up -d
+name: flowmat-crm
+
+services:
+  crm-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD}
+    # No port is published: only the service reaches it.
+    volumes: [ crm-data:/var/lib/postgresql/data ]
+    healthcheck:
+      test: [ CMD, pg_isready, -h, 127.0.0.1, -U, crm ]
+      interval: 5s
+      retries: 10
+
+  crm:
+    image: ${CRM_IMAGE:-flowmat-crm:local}
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      crm-db: { condition: service_healthy }
+    environment:
+      CRM_DB_URL: jdbc:postgresql://crm-db:5432/crm
+      CRM_DB_USERNAME: crm
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD}
+      CRM_MASTER: ${CRM_MASTER:-erp}
+      FLOWMAT_API_BASE_URL: ${FLOWMAT_ORIGIN:?Set FLOWMAT_ORIGIN}/api
+    read_only: true
+    tmpfs: [ /tmp ]
+    cap_drop: [ ALL ]
+    security_opt: [ no-new-privileges:true ]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [ crm ]
+    environment:
+      SITE: ${SITE:-http://localhost}
+      FLOWMAT_ORIGIN: ${FLOWMAT_ORIGIN}
+    ports: [ '${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443' ]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  crm-data:
+  caddy-data:

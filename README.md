@@ -40,7 +40,7 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 
 ```bash
 CRM_DB_URL=jdbc:postgresql://localhost:5440/flowmat_crm CRM_DB_USERNAME=flowmat_crm CRM_DB_PASSWORD=... \
-FLOWMAT_API_BASE_URL=http://localhost:8080 ./gradlew bootRun
+FLOWMAT_API_BASE_URL=http://localhost:8080/api ./gradlew bootRun
 ```
 
 ## 검사

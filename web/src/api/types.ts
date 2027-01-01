@@ -1,0 +1,114 @@
+export type Stage = 'lead' | 'qualified' | 'proposal' | 'won' | 'lost'
+export type Kind = 'call' | 'meeting' | 'email' | 'visit' | 'note'
+
+export interface Contact {
+  contactId: string
+  partnerId: string
+  partnerName: string | null
+  contactName: string
+  jobTitle: string | null
+  phone: string | null
+  email: string | null
+  note: string | null
+  active: boolean
+  version: number
+}
+
+export interface Activity {
+  activityId: string
+  partnerId: string
+  partnerName: string | null
+  contactId: string | null
+  contactName: string | null
+  opportunityId: string | null
+  opportunityNumber: string | null
+  kind: Kind
+  happenedOn: string
+  summary: string
+  nextStep: string | null
+  nextStepOn: string | null
+  nextStepDone: boolean
+}
+
+export interface DealLine {
+  lineNo: number
+  itemId: string
+  itemCode: string | null
+  itemName: string | null
+  unitCode: string | null
+  quantity: number
+  unitPrice: number
+  lineValue: number
+}
+
+export interface Deal {
+  opportunityId: string
+  projectId: string
+  opportunityNumber: string
+  partnerId: string
+  partnerName: string | null
+  title: string
+  stage: Stage
+  expectedAmount: number | null
+  probability: number | null
+  weightedAmount: number | null
+  expectedCloseOn: string | null
+  ownerId: string | null
+  lostReason: string | null
+  note: string | null
+  orderNumber: string | null
+  orderStatus: 'quote' | 'confirmed' | 'closed' | 'cancelled' | null
+  lines: DealLine[]
+  version: number
+}
+
+export interface StageTotals {
+  stage: Stage
+  count: number
+  amount: number
+  weighted: number
+  unjudged: number
+}
+
+export interface LineInput {
+  itemId: string
+  quantity: number
+  unitPrice: number
+}
+
+/** A deal as it is sent, whole. Without `lines` the service keeps those it has. */
+export interface DealInput {
+  partnerId: string
+  title: string
+  stage: Stage
+  expectedAmount: number | null
+  probability: number | null
+  expectedCloseOn: string | null
+  lostReason: string | null
+  note: string | null
+  lines?: LineInput[]
+}
+
+export type ContactInput = Pick<Contact, 'partnerId' | 'contactName' | 'jobTitle' | 'phone' | 'email' | 'note' | 'active'>
+
+export type ActivityInput = Pick<Activity, 'partnerId' | 'contactId' | 'opportunityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'nextStepOn'>
+
+/** FlowMat's, read only. */
+export interface Project {
+  projectId: string
+  projectName: string
+}
+
+export interface Partner {
+  partnerId: string
+  partnerName: string
+  customer: boolean
+  active: boolean
+}
+
+export interface Item {
+  itemId: string
+  itemCode: string
+  itemName: string
+  itemStatus: string | null
+}

@@ -1,0 +1,51 @@
+const WON = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
+const NUMBER = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 4 })
+const DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' })
+
+export function won(amount: number): string {
+  return `${WON.format(amount)}원`
+}
+
+export function number(value: number): string {
+  return NUMBER.format(value)
+}
+
+/** Today here, as yyyy-mm-dd. */
+export function today(now = new Date()): string {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+}
+
+/** From one yyyy-mm-dd to another, in days. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+/** "1월 5일 (화)"; another year is named. */
+export function day(date: string, now = today()): string {
+  const text = DAY.format(new Date(`${date}T00:00:00Z`))
+  return date.slice(0, 4) === now.slice(0, 4) ? text : `${date.slice(0, 4)}년 ${text}`
+}
+
+export function month(date: string): string {
+  return `${Number(date.slice(0, 4))}년 ${Number(date.slice(5, 7))}월`
+}
+
+export type Due = 'late' | 'today' | 'later' | 'undated'
+
+export function due(date: string | null, now = today()): Due {
+  return !date ? 'undated' : date < now ? 'late' : date === now ? 'today' : 'later'
+}
+
+/** How far a date is, in words: "3일 지남", "오늘", "내일", "5일 뒤", "날짜 없음". */
+export function dueText(date: string | null, now = today()): string {
+  if (!date) return '날짜 없음'
+  const days = daysBetween(now, date)
+  return days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 뒤`
+}
+
+/** Rows under a heading each, in the order the headings first come. */
+export function groupBy<T, K extends string>(rows: T[], key: (row: T) => K): [K, T[]][] {
+  const groups = new Map<K, T[]>()
+  for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row])
+  return [...groups]
+}

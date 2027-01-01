@@ -1,0 +1,32 @@
+/** The service answers in English, as FlowMat does; what a person can meet on these screens is said in Korean here. */
+const KNOWN: [RegExp, string][] = [
+  [/^The (opportunity|contact) changed since/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
+  [/^This record was changed/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 확인하고 다시 하세요.'],
+  [/^Project write access/, '이 프로젝트를 고칠 권한이 없습니다. 보기만 할 수 있습니다.'],
+  [/edition leaves out ERP/, '이 프로젝트는 영업 관리를 켜지 않았습니다. 프로젝트 소유자가 설정에서 켤 수 있습니다.'],
+  [/^phone is digits/, '전화번호는 숫자, 빈칸, +, -, 괄호로 6~30자입니다.'],
+  [/^email is like/, '메일 주소는 name@example.com 모양입니다.'],
+  [/^(.+) has a quote for its customer/, '견적이 이어진 기회라 고객을 바꿀 수 없습니다.'],
+  [/^(.+) is not a customer/, '고객으로 표시된 거래처만 고를 수 있습니다.'],
+  [/^Line (\d+): choose an item/, '$1번째 줄의 품목을 이 프로젝트에서 찾지 못했습니다. 다시 고르세요.'],
+  [/^Choose a contact at/, '그 고객의 담당자를 고르세요.'],
+]
+
+const BY_STATUS: Record<number, string> = {
+  400: '보낸 내용을 확인하세요.',
+  401: '로그인이 끝났습니다. 다시 로그인하세요.',
+  403: '권한이 없습니다.',
+  404: '찾지 못했습니다. 지워졌거나 주소가 다릅니다.',
+  409: '그사이 내용이 바뀌었습니다. 다시 불러와 확인하세요.',
+  502: 'FlowMat이 답하지 않습니다. 잠시 뒤 다시 시도하세요.',
+}
+
+/** What to show; a message not known here follows in its own words, so nothing is hidden. */
+export function koreanMessage(status: number, message: string | null): string {
+  for (const [pattern, korean] of KNOWN) {
+    const found = message?.match(pattern)
+    if (found) return korean.replace('$1', found[1] ?? '')
+  }
+  const general = BY_STATUS[status] ?? '요청을 끝내지 못했습니다. 잠시 뒤 다시 시도하세요.'
+  return status === 400 && message ? `${general} (${message})` : general
+}

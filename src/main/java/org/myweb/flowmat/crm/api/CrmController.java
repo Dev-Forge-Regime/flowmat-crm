@@ -10,6 +10,7 @@ import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
@@ -122,6 +123,12 @@ public class CrmController {
     public ApiResponse<OpportunityResponse> change(@PathVariable("opportunityId") String opportunityId,
                                                    @RequestBody(required = false) OpportunityRequest request) {
         return ApiResponse.ok(crm.change(opportunityId, request));
+    }
+
+    /** What changed on the opportunity and when, newest first; from before V4 nothing is known. */
+    @GetMapping("/opportunities/{opportunityId}/changes")
+    public ApiResponse<List<OpportunityChangeResponse>> changes(@PathVariable("opportunityId") String opportunityId) {
+        return ApiResponse.ok(crm.changes(opportunityId));
     }
 
     /** Links the quote the opportunity led to (FlowMat ADR-060 decision 5). */

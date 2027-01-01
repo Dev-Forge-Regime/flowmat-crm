@@ -30,6 +30,16 @@ export interface Activity {
   nextStepDone: boolean
   /** Whose next step it is: whoever has the deal, or wrote it down when there is none. */
   ownerId: string
+  createdAt: string
+}
+
+/** One field of a deal that one save changed; values are as the service writes them. */
+export interface DealChange {
+  field: 'stage' | 'amount' | 'closeOn' | 'owner'
+  from: string | null
+  to: string | null
+  changedBy: string
+  changedAt: string
 }
 
 export interface DealLine {

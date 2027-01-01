@@ -25,14 +25,17 @@ import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityLineResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.domain.entity.CrmActivity;
 import org.myweb.flowmat.crm.domain.entity.CrmContact;
 import org.myweb.flowmat.crm.domain.entity.Opportunity;
+import org.myweb.flowmat.crm.domain.entity.OpportunityChange;
 import org.myweb.flowmat.crm.domain.entity.OpportunityLine;
 import org.myweb.flowmat.crm.repository.CrmActivityRepository;
 import org.myweb.flowmat.crm.repository.CrmContactRepository;
+import org.myweb.flowmat.crm.repository.OpportunityChangeRepository;
 import org.myweb.flowmat.crm.repository.OpportunityLineRepository;
 import org.myweb.flowmat.crm.repository.OpportunityRepository;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
@@ -72,6 +75,7 @@ public class CrmService {
     private final CrmActivityRepository activities;
     private final OpportunityRepository opportunities;
     private final OpportunityLineRepository lines;
+    private final OpportunityChangeRepository changes;
     private final PartnerQuery partners;
     private final SalesOrderQuery salesOrders;
     private final ItemQuery items;
@@ -356,13 +360,14 @@ public class CrmService {
         Opportunity saved = transaction.execute(status -> {
             Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             requireVersion(opportunity, request);
+            Map<String, String> before = tracked(opportunity);
             opportunity.setOwnerId(owner);
             String partnerBefore = opportunity.getPartnerId();
             List<OpportunityLine> built = fill(opportunity, request, false, partner, known);
             if (opportunity.getSalesOrderId() != null && !partnerBefore.equals(opportunity.getPartnerId())) {
                 throw conflict(opportunity.getOpportunityNumber() + " has a quote for its customer; the customer stays.");
             }
-            touch(opportunity, userId);
+            touch(opportunity, userId, before);
             if (built != null) {
                 lines.deleteAllOfOpportunity(opportunity.getOpportunityId());
                 saveLines(opportunity, built);
@@ -390,11 +395,43 @@ public class CrmService {
         }
     }
 
-    private void touch(Opportunity opportunity, String userId) {
+    /** Saves the change, and what it changed of the fields {@link #tracked} keeps. */
+    private void touch(Opportunity opportunity, String userId, Map<String, String> before) {
         opportunity.setVersion(opportunity.getVersion() + 1);
         opportunity.setUpdatedBy(userId);
         opportunity.setUpdatedAt(now());
         opportunities.saveAndFlush(opportunity);
+        tracked(opportunity).forEach((field, value) -> {
+            if (!Objects.equals(before.get(field), value)) {
+                OpportunityChange change = new OpportunityChange();
+                change.setChangeId(ids.generate());
+                change.setOpportunityId(opportunity.getOpportunityId());
+                change.setField(field);
+                change.setOldValue(before.get(field));
+                change.setNewValue(value);
+                change.setChangedBy(userId);
+                change.setChangedAt(opportunity.getUpdatedAt());
+                changes.save(change);
+            }
+        });
+    }
+
+    /** The fields whose changes are kept, as the API writes them. */
+    private static Map<String, String> tracked(Opportunity one) {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("stage", one.getStage());
+        values.put("amount", one.getExpectedAmount() == null ? null : one.getExpectedAmount().toPlainString());
+        values.put("closeOn", one.getExpectedCloseOn() == null ? null : one.getExpectedCloseOn().toString());
+        values.put("owner", one.getOwnerId());
+        return values;
+    }
+
+    /** What changed on an opportunity, newest first. */
+    public List<OpportunityChangeResponse> changes(String opportunityId) {
+        Opportunity found = opportunities.findById(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        access.requireProjectReadAccess(found.getProjectId());
+        return changes.findAllByOpportunityIdOrderByChangedAtDescFieldAsc(opportunityId).stream().map(one -> new OpportunityChangeResponse(
+            one.getField(), one.getOldValue(), one.getNewValue(), one.getChangedBy(), one.getChangedAt())).toList();
     }
 
     /** The items the request's lines name, as FlowMat has them now; those it does not know are left out, and {@link #lines} refuses them. */
@@ -429,11 +466,12 @@ public class CrmService {
             opportunities.findBySalesOrderId(orderId).ifPresent(other -> {
                 throw conflict(order.orderNumber() + " belongs to " + other.getOpportunityNumber() + ".");
             });
+            Map<String, String> before = tracked(opportunity);
             opportunity.setSalesOrderId(orderId);
             if (STAGES.indexOf(opportunity.getStage()) < STAGES.indexOf(Opportunity.PROPOSAL)) {
                 opportunity.setStage(Opportunity.PROPOSAL);
             }
-            touch(opportunity, userId);
+            touch(opportunity, userId, before);
             return opportunity;
         });
         return opportunity(saved);

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useAddActivity, useContacts, useDealActivities } from '../api/queries'
+import { useAddActivity, useContacts, useDealActivities, useDealChanges, useNameOf } from '../api/queries'
 import type { Activity, Deal, Kind } from '../api/types'
-import { KIND_NAMES, KINDS } from '../model/deal'
+import { changeText, KIND_NAMES, KINDS, pastOf, timesPutOff } from '../model/deal'
 import { day, groupBy, month, today } from '../model/format'
 import { Failure, Loading, messageOf, Problem } from './common'
 import { Step } from './Step'
@@ -9,7 +9,10 @@ import { Step } from './Step'
 /** What to do next on a deal, and what happened, by month with the newest first. */
 export function Timeline({ projectId, deal }: { projectId: string; deal: Deal }) {
   const activities = useDealActivities(projectId, deal.opportunityId)
+  const nameOf = useNameOf(projectId)
+  const changes = useDealChanges(projectId, deal.opportunityId)
   const rows = activities.data ?? []
+  const putOff = timesPutOff(changes.data ?? [])
   const ahead = rows.filter((one) => one.nextStep && !one.nextStepDone).sort((a, b) => (a.nextStepOn ?? '9999').localeCompare(b.nextStepOn ?? '9999'))
   return <section aria-labelledby="deal-timeline"><h2 id="deal-timeline">연락과 할 일</h2>
     <LogForm projectId={projectId} deal={deal} />
@@ -17,10 +20,14 @@ export function Timeline({ projectId, deal }: { projectId: string; deal: Deal })
       <h3>다음 할 일</h3>
       {ahead.length ? <ul className="plain steps">{ahead.map((one) => <Step key={one.activityId} projectId={projectId} activity={one} />)}</ul>
         : <p className="hint">남은 할 일이 없습니다. 연락을 적을 때 다음 할 일을 함께 적으세요.</p>}
-      <h3>지난 연락</h3>
+      <h3>지난 일</h3>
+      {putOff > 0 && <p className="hint">예상 마감을 {putOff}번 미뤘습니다.</p>}
+      {changes.isError && <Failure error={changes.error} retry={() => changes.refetch()} />}
       {rows.length === 0 && <p className="hint">아직 적은 연락이 없습니다.</p>}
-      {groupBy(rows, (one) => month(one.happenedOn)).map(([name, ones]) => <section key={name} aria-label={name}>
-        <h4>{name}</h4><ul className="plain timeline">{ones.map((one) => <Past key={one.activityId} activity={one} />)}</ul></section>)}
+      {groupBy(pastOf(rows, changes.data ?? []), (one) => month(one.on)).map(([name, ones]) => <section key={name} aria-label={name}>
+        <h4>{name}</h4><ul className="plain timeline">{ones.map((one) => 'change' in one
+          ? <li key={`${one.at}${one.change.field}`} className="hint">{changeText(one.change, nameOf)} · {day(one.on)} · {nameOf(one.change.changedBy)}</li>
+          : <Past key={one.activity.activityId} activity={one.activity} />)}</ul></section>)}
     </>}
   </section>
 }

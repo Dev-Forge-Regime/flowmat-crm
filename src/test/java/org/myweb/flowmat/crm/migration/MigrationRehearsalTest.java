@@ -120,8 +120,8 @@ class MigrationRehearsalTest {
         }
         assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "crm_activity -> project",
             "crm_contact -> project", "opportunity -> project", "opportunity_line -> opportunity"), foreignKeys(FLOWMAT));
-        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "opportunity_line -> opportunity"),
-            foreignKeys(CRM));
+        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "opportunity_change -> opportunity",
+            "opportunity_line -> opportunity"), foreignKeys(CRM));
     }
 
     @Test
@@ -185,7 +185,12 @@ class MigrationRehearsalTest {
         assertEquals(1, back.written().get("crm_activity"));
         assertEquals(1, back.written().get("opportunity_line"));
         assertTrue(back.agrees());
+        // The history this service keeps of its deals goes with them.
+        try (Connection target = connect(CRM); Statement statement = target.createStatement()) {
+            statement.execute("insert into opportunity_change values ('h-1','o-1','stage','lead','won','user-1',now())");
+        }
         run(Mode.ROLLBACK);
+        assertEquals(0, count(CRM, "opportunity_change"));
         for (String table : TABLES) {
             assertEquals(0, count(CRM, table), table);
         }

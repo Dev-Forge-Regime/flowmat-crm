@@ -153,7 +153,7 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post("/crm-customers"), Map.of("projectId", project, "customerName", "New"), 409);
 
         // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
-        assertEquals(3, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
+        assertEquals(4, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "
             + "and confrelid::regclass::text not in ('crm_contact', 'opportunity')", Integer.class));
     }
@@ -241,6 +241,39 @@ class CrmIntegrationTest extends IntegrationTestSupport {
 
     private static Map<String, Object> line(String item, String quantity, String unitPrice) {
         return Map.of("itemId", item, "quantity", new BigDecimal(quantity), "unitPrice", new BigDecimal(unitPrice));
+    }
+
+    /** Each save keeps what it changed of the stage, amount, close date and owner; a refused or empty one keeps nothing. */
+    @Test
+    void aDealKeepsWhatChangedOnIt() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "history-" + tag;
+        String partner = "bakery-h-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.partner(project, partner, "Bakery", true);
+        flowMat.order(project, "so-h-" + tag, "SO-0001", "quote", partner);
+        String path = "/opportunities/" + call(OWNER, post("/opportunities"), opportunity(project, partner, "Bread", null, "1000", null), 200)
+            .path("opportunityId").asText();
+        assertEquals(0, call(OWNER, get(path + "/changes"), null, 200).size());
+
+        Map<String, Object> body = opportunity(project, partner, "Bread", "qualified", "1500", 0L);
+        body.put("expectedCloseOn", "2027-03-01");
+        call(OWNER, put(path), body, 200);
+        JsonNode first = call(OWNER, get(path + "/changes"), null, 200);
+        assertEquals(List.of("amount 1000 1500", "closeOn null 2027-03-01", "stage lead qualified"), java.util.stream.StreamSupport
+            .stream(first.spliterator(), false).map(one -> one.path("field").asText() + " " + one.path("from").asText() + " " + one.path("to").asText()).toList());
+        assertEquals(OWNER, first.get(0).path("changedBy").asText());
+
+        call(OWNER, put(path), body, 409);
+        body.put("expectedVersion", 1L);
+        body.put("title", "Rye bread");
+        call(OWNER, put(path), body, 200);
+        assertEquals(3, call(OWNER, get(path + "/changes"), null, 200).size());
+        // Linking a quote moves the stage, and that is kept too.
+        call(OWNER, post(path + "/quote"), Map.of("salesOrderId", "so-h-" + tag), 200);
+        assertEquals("proposal", call(OWNER, get(path + "/changes"), null, 200).get(0).path("to").asText());
+        call("unrelated-user", get(path + "/changes"), null, 403);
+        call(OWNER, get("/opportunities/none/changes"), null, 404);
     }
 
     /** A deal is given to another member, its next steps go with it, and each can ask for only theirs. */

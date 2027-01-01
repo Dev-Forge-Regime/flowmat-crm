@@ -59,6 +59,9 @@ export interface Deal {
   orderNumber: string | null
   orderStatus: 'quote' | 'confirmed' | 'closed' | 'cancelled' | null
   lines: DealLine[]
+  /** The day of its latest activity; null when there is none. */
+  lastActivityOn: string | null
+  createdAt: string
   version: number
 }
 

@@ -3,13 +3,13 @@ import { koreanMessage } from '../api/messages'
 import { withQuery } from '../api/http'
 import type { Activity, Deal } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
-import { dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon } from './deal'
+import { attention, dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon, quietDays } from './deal'
 import { day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
   expectedAmount: 1000, probability: 40, weightedAmount: 400, expectedCloseOn: null, ownerId: 'u', lostReason: null, note: null,
-  orderNumber: null, orderStatus: null, lines: [], version: 3,
+  orderNumber: null, orderStatus: null, lines: [], lastActivityOn: null, createdAt: '2027-01-01T03:00:00Z', version: 3,
 }
 const line = { lineNo: 1, itemId: 'i1', itemCode: 'A', itemName: 'a', unitCode: 'EA', quantity: 2, unitPrice: 500, lineValue: 1000 }
 
@@ -50,6 +50,20 @@ it("finds each deal's earliest next step", () => {
   const step = (activityId: string, opportunityId: string | null, nextStepOn: string | null) => ({ activityId, opportunityId, nextStepOn }) as Activity
   const first = nextSteps([step('a', 'o1', null), step('b', 'o1', '2027-01-05'), step('c', 'o1', '2027-01-02'), step('d', null, '2027-01-01'), step('e', 'o2', null)])
   expect([first.size, first.get('o1')?.activityId, first.get('o2')?.activityId]).toEqual([2, 'c', 'e'])
+})
+
+it('says why a deal needs a look', () => {
+  const step = (nextStepOn: string | null) => ({ nextStepOn }) as Activity
+  const old = { ...deal, lastActivityOn: '2026-12-01' }
+  const now = '2027-01-10'
+  expect([quietDays(deal, now), quietDays(old, now), quietDays({ ...deal, lastActivityOn: '2027-01-12' }, now)]).toEqual([9, 40, 0])
+  expect(attention(deal, undefined, now)).toBe('unplanned')
+  expect(attention(deal, undefined, '2027-01-15')).toBe('stalled')
+  expect(attention(deal, step(null), now)).toBeNull()
+  expect(attention(old, step('2027-01-09'), now)).toBe('late')
+  expect(attention(old, step('2027-01-10'), now)).toBeNull()
+  expect(attention(old, step(null), now)).toBe('stalled')
+  expect(attention({ ...old, stage: 'won' }, undefined, now)).toBeNull()
 })
 
 it('says dates and amounts in Korean', () => {

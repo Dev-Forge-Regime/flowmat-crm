@@ -99,6 +99,12 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         assertEquals(2, call(viewer, get("/crm-activities").param("projectId", project).param("partnerId", bakery), null, 200).size());
         assertEquals(1, call(viewer, get("/crm-activities").param("projectId", project).param("opportunityId", oppId), null, 200).size());
 
+        // A deal says when it was last in touch, by the day it happened and not by when it was written down.
+        Map<String, Object> earlier = activity(project, bakery, null, oppId, "Met at the fair");
+        earlier.put("happenedOn", LocalDate.now().minusDays(20).toString());
+        call(OWNER, post("/crm-activities"), earlier, 200);
+        assertEquals(LocalDate.now().toString(), call(viewer, get(oppPath), null, 200).path("lastActivityOn").asText());
+
         // The quote it led to: another customer's is refused; the bakery's is linked once and moves it to proposal.
         String cafeQuote = "so-cafe-" + tag;
         String bakeryQuote = "so-bakery-" + tag;
@@ -113,6 +119,7 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         assertEquals(bakeryQuote, call(OWNER, post(oppPath + "/quote"), Map.of("salesOrderId", bakeryQuote), 200).path("salesOrderId").asText());
         JsonNode second = call(OWNER, post("/opportunities"), opportunity(project, bakery, "Cakes", null, null, null), 200);
         assertEquals("OPP-0002", second.path("opportunityNumber").asText());
+        assertTrue(second.path("lastActivityOn").isNull());
         call(OWNER, post("/opportunities/" + second.path("opportunityId").asText() + "/quote"), Map.of("salesOrderId", bakeryQuote), 409);
         call(OWNER, put(oppPath), opportunity(project, cafe, "Weekly bread", "proposal", "480000", linked.path("version").asLong()), 409);
 

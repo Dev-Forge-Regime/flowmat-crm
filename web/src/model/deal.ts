@@ -1,5 +1,5 @@
 import type { Activity, Deal, DealInput, DealLine, Kind, LineInput, Stage, StageTotals } from '../api/types'
-import { number } from './format'
+import { daysBetween, number, today } from './format'
 
 export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
 export const STAGE_NAMES: Record<Stage, string> = { lead: '발굴', qualified: '검토', proposal: '제안', won: '수주', lost: '실주' }
@@ -44,6 +44,25 @@ export function nextSteps(followUps: Activity[]): Map<string, Activity> {
     if (!known || (one.nextStepOn ?? '9999') < (known.nextStepOn ?? '9999')) first.set(one.opportunityId, one)
   }
   return first
+}
+
+/** How many days without contact make an open deal a stalled one (docs/benchmark.md, comparison 2). */
+export const STALLED_DAYS = 14
+
+/** Days since a deal was last in touch, or since it was made when it never was. */
+export function quietDays(deal: Deal, now = today()): number {
+  return Math.max(0, daysBetween(deal.lastActivityOn ?? today(new Date(deal.createdAt)), now))
+}
+
+/**
+ * Why an open deal needs a look: nothing planned, a plan whose day passed, or no contact for long. A deal with something planned for
+ * today or later is not stalled, however long ago the last contact was.
+ */
+export function attention(deal: Deal, step: Activity | undefined, now = today()): 'unplanned' | 'late' | 'stalled' | null {
+  if (!isOpen(deal.stage)) return null
+  if (step?.nextStepOn && step.nextStepOn < now) return 'late'
+  if (!step?.nextStepOn && quietDays(deal, now) >= STALLED_DAYS) return 'stalled'
+  return step ? null : 'unplanned'
 }
 
 /** A line as typed; numbers stay text so a half-typed value is kept. */

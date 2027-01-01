@@ -10,11 +10,13 @@ import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
+import org.myweb.flowmat.crm.api.dto.response.ForecastResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
 import org.myweb.flowmat.crm.application.CrmService;
+import org.myweb.flowmat.crm.application.ForecastService;
 import org.myweb.flowmat.crm.application.OpportunitySearchService;
 import org.myweb.flowmat.crm.global.ApiResponse;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CrmController {
     private final CrmService crm;
     private final OpportunitySearchService opportunitySearch;
+    private final ForecastService forecasts;
 
     @GetMapping("/crm-contacts")
     public ApiResponse<List<CrmContactResponse>> contacts(@RequestParam(value = "projectId", required = false) String projectId,
@@ -107,6 +110,14 @@ public class CrmController {
                                                                        @RequestParam(value = "q", required = false) String text,
                                                                        @RequestParam(value = "ownerId", required = false) String ownerId) {
         return ApiResponse.ok(opportunitySearch.totals(projectId, text, ownerId));
+    }
+
+    /** Open and won deals by month; {@code zone} says where the reader's days begin. */
+    @GetMapping("/opportunities/forecast")
+    public ApiResponse<ForecastResponse> forecast(@RequestParam(value = "projectId", required = false) String projectId,
+                                                  @RequestParam(value = "ownerId", required = false) String ownerId,
+                                                  @RequestParam(value = "zone", required = false) String zone) {
+        return ApiResponse.ok(forecasts.forecast(projectId, ownerId, zone));
     }
 
     @GetMapping("/opportunities/{opportunityId}")

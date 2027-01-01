@@ -85,6 +85,17 @@ export interface StageTotals {
   unjudged: number
 }
 
+export type OpenSums = Omit<StageTotals, 'stage'>
+
+/** Deals by month (yyyy-mm): open ones by their expected close, won ones by the day they were won. */
+export interface Forecast {
+  today: string
+  months: { month: string; open: OpenSums; wonCount: number; wonAmount: number }[]
+  /** Open deals whose expected close has passed; they are in no month. */
+  late: OpenSums
+  undated: OpenSums
+}
+
 export interface LineInput {
   itemId: string
   quantity: number

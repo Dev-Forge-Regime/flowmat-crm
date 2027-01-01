@@ -9,6 +9,7 @@ import { Failure, Loading } from './ui/common'
 import { Contacts } from './ui/Contacts'
 import { Customers } from './ui/Customers'
 import { DealPage } from './ui/DealPage'
+import { ForecastPage } from './ui/Forecast'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
 
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
       { index: true, element: <Navigate to="board" replace /> },
       { path: 'board', element: <Board /> },
       { path: 'deals/:dealId', element: <DealPage /> },
+      { path: 'forecast', element: <ForecastPage /> },
       { path: 'contacts', element: <Contacts /> },
       { path: 'customers', element: <Customers /> },
       { path: 'today', element: <Today /> },
@@ -95,7 +97,7 @@ function ProjectFrame() {
   const name = useProjects().data?.find((one) => one.projectId === projectId)?.projectName
   return <><Header>
     <Link className="brand" to="/">{name ?? '영업 관리'}</Link>
-    <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="contacts">담당자</NavLink>
+    <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="forecast">예측</NavLink><NavLink to="contacts">담당자</NavLink>
       {local && <NavLink to="customers">고객</NavLink>}</nav>
   </Header><Outlet key={projectId} /></>
 }

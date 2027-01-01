@@ -67,9 +67,17 @@ test('cards say what is next, and the board is sound in light and dark', async (
   await crm.deal('할 일이 없는 기회')
   await crm.send('post', '/crm-activities', { partnerId: crm.partner('hanbit'), opportunityId: late.opportunityId, kind: 'call', happenedOn: dayFrom(-5),
     summary: '도면 요청', nextStep: '도면 받기', nextStepOn: dayFrom(-3) })
+  const quiet = await crm.deal('조용한 기회')
+  await crm.send('post', '/crm-activities', { partnerId: crm.partner('hanbit'), opportunityId: quiet.opportunityId, kind: 'call', happenedOn: dayFrom(-20), summary: '단가 문의' })
+  const planned = await crm.deal('챙긴 기회')
+  await crm.send('post', '/crm-activities', { partnerId: crm.partner('hanbit'), opportunityId: planned.opportunityId, kind: 'call', happenedOn: dayFrom(-20),
+    summary: '다음 달에 보자고 함', nextStep: '다시 전화', nextStepOn: dayFrom(5) })
   await crm.open('board')
+  await expect(page.getByText('20일째 연락 없음')).toHaveCount(1)
+  await page.getByLabel('챙길 기회만 보기 (3건)').check()
+  await expect(page.getByRole('region', { name: '발굴' }).getByRole('link')).toHaveText(['조용한 기회', '할 일이 없는 기회', '지난 일이 있는 기회'])
   await expect(page.getByText('3일 지남 · 도면 받기')).toBeVisible()
-  await expect(page.getByText('다음 할 일 없음')).toBeVisible()
+  await expect(page.getByText('다음 할 일 없음')).toHaveCount(2)
   await sound(page)
   await page.getByLabel('화면 밝기').selectOption('dark')
   await sound(page)

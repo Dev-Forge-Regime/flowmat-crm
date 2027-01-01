@@ -2,6 +2,7 @@ package org.myweb.flowmat.crm.application;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -256,7 +257,8 @@ public class CrmService {
     List<OpportunityResponse> responses(String project, List<Opportunity> found) {
         Map<String, String> names = partnerNames(project);
         Map<String, List<OpportunityLineResponse>> linesOf = lineResponses(project, found.stream().map(Opportunity::getOpportunityId).toList());
-        return found.stream().map(one -> opportunity(one, names, linesOf)).toList();
+        Map<String, LocalDate> lastOn = lastActivities(project, found.stream().map(Opportunity::getOpportunityId).toList());
+        return found.stream().map(one -> opportunity(one, names, linesOf, lastOn)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -486,7 +488,13 @@ public class CrmService {
     }
 
     private OpportunityResponse opportunity(Opportunity one) {
-        return opportunity(one, partnerNames(one.getProjectId()), lineResponses(one.getProjectId(), List.of(one.getOpportunityId())));
+        return opportunity(one, partnerNames(one.getProjectId()), lineResponses(one.getProjectId(), List.of(one.getOpportunityId())),
+            lastActivities(one.getProjectId(), List.of(one.getOpportunityId())));
+    }
+
+    private Map<String, LocalDate> lastActivities(String project, List<String> opportunityIds) {
+        return opportunityIds.isEmpty() ? Map.of() : activities.lastActivities(project, opportunityIds).stream()
+            .collect(Collectors.toMap(CrmActivityRepository.LastActivity::getOpportunityId, CrmActivityRepository.LastActivity::getLastOn));
     }
 
     /** Each opportunity's lines, by opportunity id, with the items as they are now; a deleted item's line has its id only. */
@@ -504,13 +512,14 @@ public class CrmService {
         }, Collectors.toList())));
     }
 
-    private OpportunityResponse opportunity(Opportunity one, Map<String, String> names, Map<String, List<OpportunityLineResponse>> linesOf) {
+    private OpportunityResponse opportunity(Opportunity one, Map<String, String> names, Map<String, List<OpportunityLineResponse>> linesOf,
+                                            Map<String, LocalDate> lastOn) {
         SalesOrderView order = one.getSalesOrderId() == null ? null : salesOrders.find(one.getProjectId(), one.getSalesOrderId()).orElse(null);
         return new OpportunityResponse(one.getOpportunityId(), one.getProjectId(), one.getOpportunityNumber(), one.getPartnerId(),
             names.get(one.getPartnerId()), one.getTitle(), one.getStage(), one.getExpectedAmount(), one.getProbability(),
             weighted(one), one.getExpectedCloseOn(), one.getOwnerId(), one.getLostReason(), one.getNote(), one.getSalesOrderId(),
             order == null ? null : order.orderNumber(), order == null ? null : order.status(),
-            linesOf.getOrDefault(one.getOpportunityId(), List.of()), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
+            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
             one.getUpdatedAt());
     }
 

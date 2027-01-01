@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useChangeDeal, useClosedDeals, useFollowUps, useOpenDeals, useTotals } from '../api/queries'
 import type { Activity, Deal, Stage } from '../api/types'
-import { isOpen, nextSteps, openTotals, ORDER_NAMES, STAGE_NAMES, STAGES } from '../model/deal'
+import { attention, isOpen, nextSteps, openTotals, ORDER_NAMES, quietDays, STAGE_NAMES, STAGES } from '../model/deal'
 import { day, due, dueText, won } from '../model/format'
 import { Failure, Loading, messageOf } from './common'
 import { LostDialog } from './LostDialog'
@@ -24,6 +24,7 @@ export function Board() {
   const [dragged, setDragged] = useState<Deal | null>(null)
   const [over, setOver] = useState<Stage | null>(null)
   const [shown, setShown] = useState<Stage>('lead')
+  const [onlyAttention, setOnlyAttention] = useState(false)
   const [notice, setNotice] = useState('')
   const [landed, setLanded] = useState<string | null>(null)
   const noticeLine = useRef<HTMLParagraphElement>(null)
@@ -33,6 +34,8 @@ export function Board() {
   const going = change.isPending ? change.variables : null
   const at = (stage: Stage) => all.filter((one) => (going?.deal.opportunityId === one.opportunityId ? going.change.stage : one.stage) === stage)
   const next = nextSteps(steps.data ?? [])
+  // Not said before both lists are here, or every deal would look forgotten.
+  const needy = working.isSuccess && steps.isSuccess ? working.data.filter((one) => attention(one, next.get(one.opportunityId))) : null
 
   // The card is another element in its new column; the keyboard goes there with it, or to the notice when that column is not shown.
   useEffect(() => {
@@ -60,6 +63,8 @@ export function Board() {
     <div className="title"><h1>영업 단계</h1><button type="button" className="primary" onClick={() => setAdding(true)}>새 기회</button></div>
     {totals.isSuccess && <p className="summary">진행 중 <b>{open.count}건</b> · <b>{won(open.amount)}</b> · 예측 <b>{won(open.weighted)}</b>
       {open.unjudged > 0 && <span className="hint"> ({open.unjudged}건은 금액이나 확률이 없어 예측에서 빠짐)</span>}</p>}
+    {needy !== null && open.count > 0 && <label className="check"><input type="checkbox" checked={onlyAttention} onChange={(event) => setOnlyAttention(event.target.checked)} />
+      챙길 기회만 보기 ({needy.length}건)</label>}
     <p ref={noticeLine} tabIndex={-1} role="status" className={notice ? 'notice' : 'hidden'}>{notice}</p>
     {failed && <Failure error={failed.error} retry={() => failed.refetch()} />}
     {working.isPending ? <Loading what="기회" /> : <>
@@ -70,13 +75,13 @@ export function Board() {
       <div className="board">{STAGES.map((stage) => {
         const sum = totals.data?.find((one) => one.stage === stage)
         const pages = stage === 'won' || stage === 'lost' ? closed[stage] : null
-        const deals = at(stage)
+        const deals = at(stage).filter((one) => !onlyAttention || needy?.includes(one))
         return <section key={stage} aria-label={STAGE_NAMES[stage]} className="column" data-shown={shown === stage} data-over={over === stage}
           onDragOver={(event) => { if (dragged && dragged.stage !== stage) { event.preventDefault(); setOver(stage) } }}
           onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null) }}
           onDrop={(event) => { event.preventDefault(); setOver(null); if (dragged) move(dragged, stage) }}>
           <h2>{STAGE_NAMES[stage]} <span>{sum ? `${sum.count}건 · ${won(sum.amount)}` : ''}</span></h2>
-          {deals.length === 0 && <p className="hint empty">{stage === 'lead' ? '새 기회를 만들면 여기에 놓입니다.' : '이 단계의 기회가 없습니다.'}</p>}
+          {deals.length === 0 && <p className="hint empty">{onlyAttention ? '챙길 기회가 없습니다.' : stage === 'lead' ? '새 기회를 만들면 여기에 놓입니다.' : '이 단계의 기회가 없습니다.'}</p>}
           <ul className="plain">{deals.map((deal) => <Card key={deal.opportunityId} deal={deal} projectId={projectId} step={next.get(deal.opportunityId)}
             stepsKnown={steps.isSuccess} waiting={going?.deal.opportunityId === deal.opportunityId} onMove={(to) => move(deal, to)}
             onDrag={(on) => { setDragged(on ? deal : null); if (!on) setOver(null) }} />)}</ul>
@@ -119,6 +124,7 @@ function Card({ deal, projectId, step, stepsKnown, waiting, onMove, onDrag }: Ca
     {isOpen(deal.stage) && stepsKnown && (step
       ? <span className={`step ${due(step.nextStepOn)}`}>{dueText(step.nextStepOn)} · {step.nextStep}</span>
       : <span className="step none">다음 할 일 없음</span>)}
+    {stepsKnown && attention(deal, step) === 'stalled' && <span className="step late">{quietDays(deal)}일째 연락 없음</span>}
     <button type="button" className="quiet" aria-expanded={choosing} aria-label={`${deal.title} 옮기기`} disabled={waiting}
       onClick={() => setChoosing(!choosing)}>{waiting ? '옮기는 중…' : '옮기기'}</button>
     {choosing && !waiting && <div role="group" aria-label={`${deal.title} 옮길 단계`} className="row choices"

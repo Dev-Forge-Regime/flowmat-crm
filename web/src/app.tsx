@@ -1,6 +1,6 @@
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { createBrowserRouter, Link, Navigate, NavLink, Outlet, RouterProvider, useParams } from 'react-router-dom'
+import { createBrowserRouter, Link, Navigate, NavLink, Outlet, RouterProvider, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from './api/http'
 import { useProjects, useSettings } from './api/queries'
 import { session } from './api/session'
@@ -10,6 +10,7 @@ import { Contacts } from './ui/Contacts'
 import { Customers } from './ui/Customers'
 import { DealPage } from './ui/DealPage'
 import { ForecastPage } from './ui/Forecast'
+import { SearchBox, SearchPage } from './ui/Search'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
 
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
       { path: 'contacts', element: <Contacts /> },
       { path: 'customers', element: <Customers /> },
       { path: 'today', element: <Today /> },
+      { path: 'search', element: <SearchPage /> },
     ] },
     { path: '*', element: <main className="page"><h1>없는 화면입니다</h1><Link to="/">처음으로</Link></main> },
   ] },
@@ -95,10 +97,13 @@ function Projects() {
 function ProjectFrame() {
   const { projectId = '' } = useParams()
   const local = useSettings().data?.master === 'local'
+  // The box starts again with what the address looks for, and empty once the search is left.
+  const find = useSearchParams()[0].get('find') ?? ''
   const name = useProjects().data?.find((one) => one.projectId === projectId)?.projectName
   return <><Header>
     <Link className="brand" to="/">{name ?? '영업 관리'}</Link>
     <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="forecast">예측</NavLink><NavLink to="contacts">담당자</NavLink>
       {local && <NavLink to="customers">고객</NavLink>}</nav>
+    <SearchBox key={find} projectId={projectId} />
   </Header><Outlet key={projectId} /></>
 }

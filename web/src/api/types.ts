@@ -164,6 +164,20 @@ export interface Customer {
 
 export type CustomerInput = Pick<Customer, 'customerName' | 'businessNumber' | 'phone' | 'email' | 'active'>
 
+export type FoundDeal = Pick<Deal, 'opportunityId' | 'opportunityNumber' | 'title' | 'stage' | 'partnerId' | 'partnerName'>
+
+/** What one search found, a few of each kind; `more` names the kinds that have more. */
+export interface Found {
+  deals: FoundDeal[]
+  contacts: Pick<Contact, 'contactId' | 'contactName' | 'jobTitle' | 'phone' | 'partnerId' | 'partnerName' | 'active'>[]
+  /** phone only of a customer kept here */
+  partners: { partnerId: string; partnerName: string; phone: string | null; active: boolean }[]
+  activities: Pick<Activity, 'activityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'partnerName' | 'contactName' | 'opportunityId' | 'opportunityNumber'>[]
+  /** By partner id, the latest open deals of the contacts and partners found. */
+  openDeals: Record<string, FoundDeal[]>
+  more: ('deals' | 'contacts' | 'partners' | 'activities')[]
+}
+
 /** userName is null while FlowMat's member list does not say it; the id is shown then. */
 export interface Member {
   userId: string

@@ -121,6 +121,53 @@ class OpportunitySearchIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void oneSearchLooksEverywhere() throws Exception {
+        run("""
+            insert into crm_contact(contact_id, project_id, partner_id, contact_name, job_title, phone, active, version, created_by, created_at) values
+                ('{p}-k1', '{p}', '{p}-c1', 'Kim Minji', 'Buyer', '+82 10-1234-5678', true, 0, 'demo-owner', now()),
+                ('{p}-k2', '{p}', '{p}-c2', 'Lee Doyun', null, '(051) 999-1234', false, 0, 'demo-owner', now()),
+                ('{p}-k3', '{p}-other', '{p}-c1', 'Kim Elsewhere', null, '010-1234-5678', true, 0, 'demo-owner', now())
+            """);
+        run("update crm_activity set summary = 'Wants 50% off_now', contact_id = '{p}-k1' where activity_id = '{p}-a6'");
+
+        // A caller, however the number is written: who it is and what is open with them.
+        for (String number : new String[] {"01012345678", "010-1234-5678", "+82 10 1234 5678", "+82 (0)10-1234-5678", "345-678"}) {
+            JsonNode found = data("/crm-search", "projectId", project, "q", number);
+            assertThat(ids(found, "contacts", "contactId")).as(number).containsExactly(project + "-k1");
+            JsonNode open = found.path("openDeals").path(project + "-c1");
+            assertThat(open).as(number).hasSize(3).allMatch(one -> !CLOSED.contains(one.path("stage").asText()));
+        }
+        assertThat(ids(data("/crm-search", "projectId", project, "q", "1234"), "contacts", "contactId")).containsExactly(project + "-k1", project + "-k2");
+
+        // Every word, in the row or its partner's name; % and _ stand for themselves.
+        JsonNode bakery = data("/crm-search", "projectId", project, "q", "BAKERY 3% bread_10");
+        assertThat(ids(bakery, "deals", "opportunityId")).contains(project + "-d103", project + "-d108").hasSize(2);
+        assertThat(bakery.path("partners")).isEmpty();
+        assertThat(ids(data("/crm-search", "projectId", project, "q", "minji bakery"), "contacts", "contactId")).containsExactly(project + "-k1");
+        JsonNode noted = data("/crm-search", "projectId", project, "q", "50% kim off_");
+        assertThat(ids(noted, "activities", "activityId")).containsExactly(project + "-a6");
+        assertThat(noted.path("activities").get(0).path("opportunityId").asText()).isNotEmpty();
+
+        // Ten of a kind at most, open deals first, and it says when there are more.
+        JsonNode many = data("/crm-search", "projectId", project, "q", "bread");
+        assertThat(many.path("deals")).hasSize(10).allMatch(one -> !CLOSED.contains(one.path("stage").asText()));
+        assertThat(many.path("more")).extracting(JsonNode::asText).containsExactly("deals");
+        JsonNode partner = data("/crm-search", "projectId", project, "q", "bakery 2%");
+        assertThat(ids(partner, "partners", "partnerId")).containsExactly(project + "-c2");
+        // A partner's name alone does not bring every call with them.
+        assertThat(partner.path("activities")).isEmpty();
+
+        assertThat(status(request("/crm-search", "projectId", project, "q", "k"), OWNER)).isEqualTo(400);
+        assertThat(status(request("/crm-search", "projectId", project), OWNER)).isEqualTo(400);
+        assertThat(status(request("/crm-search", "projectId", project, "q", "a\0b"), OWNER)).isEqualTo(400);
+        assertThat(status(request("/crm-search", "projectId", project, "q", "bread"), "outsider")).isEqualTo(403);
+    }
+
+    private static List<String> ids(JsonNode found, String kind, String id) {
+        return StreamSupport.stream(found.path(kind).spliterator(), false).map(one -> one.path(id).asText()).toList();
+    }
+
+    @Test
     void badRequestsAndOutsidersAreRefused() throws Exception {
         for (String[] list : new String[][] {{"/opportunities/search", "projectId", project}, {"/opportunities/totals", "projectId", project}}) {
             assertThat(status(request(list[0], list[1], list[2]), "outsider")).as(list[0]).isEqualTo(403);

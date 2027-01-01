@@ -37,6 +37,7 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET·PUT | `/opportunities/{opportunityId}` |
 | GET | `/opportunities/{opportunityId}/changes` |
 | POST | `/opportunities/{opportunityId}/quote` |
+| GET | `/crm-search` (`projectId`, `q`: 두 글자 이상) |
 | GET | `/crm-settings`, `/crm-projects`, `/crm-partners`, `/crm-members` (`projectId`) |
 | GET·POST·PUT | `/crm-customers` (단독 모드만) |
 

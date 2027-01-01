@@ -115,6 +115,13 @@ class StandaloneIntegrationTest {
         String dealPath = "/opportunities/" + deal.path("opportunityId").asText();
         call("kim", post("/crm-activities"), Map.of("projectId", PROJECT, "partnerId", id, "kind", "call", "happenedOn", "2027-01-01", "summary", "통화"), 200);
         assertThat(call("viewer", get("/opportunities/search").param("projectId", PROJECT).param("q", "한빛"), null, 200).path("items")).hasSize(1);
+        for (String text : List.of("020001234", "+82 2-000", "한빛")) {
+            JsonNode found = call("viewer", get("/crm-search").param("projectId", PROJECT).param("q", text), null, 200);
+            assertThat(found.path("partners").path(0).path("partnerId").asText()).as(text).isEqualTo(id);
+            assertThat(found.path("openDeals").path(id)).as(text).hasSize(1);
+        }
+        assertThat(call("viewer", get("/crm-search").param("projectId", PROJECT).param("q", "123-45-6"), null, 200).path("partners").path(0)
+            .path("partnerName").asText()).isEqualTo("Hanbit Busan");
 
         // There are no items or quotes to point at.
         call("kim", post("/opportunities"), Map.of("projectId", PROJECT, "partnerId", id, "title", "품목", "lines",

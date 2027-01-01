@@ -17,10 +17,12 @@ import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
+import org.myweb.flowmat.crm.api.dto.response.SearchResponse;
 import org.myweb.flowmat.crm.application.ContactImportService;
 import org.myweb.flowmat.crm.application.CrmService;
 import org.myweb.flowmat.crm.application.ForecastService;
 import org.myweb.flowmat.crm.application.OpportunitySearchService;
+import org.myweb.flowmat.crm.application.SearchService;
 import org.myweb.flowmat.crm.global.ApiResponse;
 import org.myweb.flowmat.crm.global.ImportResponse;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +44,14 @@ public class CrmController {
     private final OpportunitySearchService opportunitySearch;
     private final ForecastService forecasts;
     private final ContactImportService contactImports;
+    private final SearchService search;
+
+    /** A few deals, contacts, customers and activities that have every word, or the phone number. */
+    @GetMapping("/crm-search")
+    public ApiResponse<SearchResponse> search(@RequestParam(value = "projectId", required = false) String projectId,
+                                              @RequestParam(value = "q", required = false) String text) {
+        return ApiResponse.ok(search.search(projectId, text));
+    }
 
     @GetMapping("/crm-contacts")
     public ApiResponse<List<CrmContactResponse>> contacts(@RequestParam(value = "projectId", required = false) String projectId,

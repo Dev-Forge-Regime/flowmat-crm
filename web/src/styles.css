@@ -62,6 +62,7 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 .top nav { display: flex; gap: 4px; }
 .top nav a { padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .top nav a.active { background: var(--accent-soft); font-weight: 600; }
+.find { display: flex; gap: 4px; flex: 0 1 260px; min-width: 180px; } .find label { flex: 1; } .find :is(input, button) { min-height: 36px; font-size: .875rem; }
 .theme select { min-height: 36px; font-size: .875rem; }
 
 .list li + li, .steps li + li { border-top: 1px solid var(--line); }
@@ -71,6 +72,8 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 
 .title { flex-wrap: wrap; }
 .notes { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: grid; gap: 4px; }
+
+.steps .within li { display: block; padding: 2px 0; border: 0; } .whole { white-space: nowrap; }
 
 .step-actions { display: grid; gap: 8px; justify-items: end; flex: none; }
 .step-actions .row { justify-content: flex-end; flex-wrap: nowrap; }

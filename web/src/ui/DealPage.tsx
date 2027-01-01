@@ -3,10 +3,10 @@ import { Link, useBlocker, useParams } from 'react-router-dom'
 import { useChangeDeal, useDeal, useItems, useMembers, usePartners, useSettings } from '../api/queries'
 import { FLOWMAT_URL } from '../api/session'
 import type { Deal, Stage } from '../api/types'
-import { EMPTY_LINE, isOpen, lineForms, ORDER_NAMES, parseLines, parsePercent, parseWon, STAGE_NAMES, STAGES } from '../model/deal'
+import { EMPTY_LINE, isOpen, lineForms, lostText, ORDER_NAMES, parseLines, parsePercent, parseWon, STAGE_NAMES, STAGES } from '../model/deal'
 import { number, won } from '../model/format'
 import { Failure, Loading, messageOf, Problem } from './common'
-import { LostDialog } from './LostDialog'
+import { LostDialog, type Lost } from './LostDialog'
 import { Timeline } from './Timeline'
 
 export function DealPage() {
@@ -29,9 +29,9 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
   const [base, setBase] = useState(deal)
   if (!dirty && base.version !== deal.version) setBase(deal)
   const overtaken = dirty && base.version !== deal.version
-  const move = (stage: Stage, lostReason: string | null = null) => {
+  const move = (stage: Stage, lost?: Lost) => {
     setLosing(false)
-    change.mutate({ deal, change: { stage, lostReason } })
+    change.mutate({ deal, change: { stage, lostReason: null, ...lost } })
   }
   const quote = `${FLOWMAT_URL}/projects/${encodeURIComponent(projectId)}/sales?${new URLSearchParams({ partner: deal.partnerId, opportunity: deal.opportunityId })}`
   return <>
@@ -44,7 +44,7 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
       {STAGE_NAMES[stage]}</button>)}</div>
     {dirty && <p className="hint">고친 내용을 저장하거나 되돌리면 단계를 옮길 수 있습니다.</p>}
     <Problem text={change.isError ? messageOf(change.error) : null} />
-    {deal.lostReason && <p>실주 사유: {deal.lostReason}</p>}
+    {lostText(deal) && <p>실주 사유: {lostText(deal)}</p>}
     {deal.orderNumber ? <p>견적 {deal.orderNumber} · {deal.orderStatus && ORDER_NAMES[deal.orderStatus]}
       {(deal.orderStatus === 'confirmed' || deal.orderStatus === 'closed') && isOpen(deal.stage) && <> — 확정된 견적입니다.{' '}
         <button type="button" disabled={dirty || change.isPending} onClick={() => move('won')}>수주로 닫기</button></>}</p>
@@ -58,7 +58,7 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
         <DealForm key={base.version} projectId={projectId} deal={base} dirty={dirty} onDirty={setDirty} />
       </section>
     </div>
-    {losing && <LostDialog deal={deal} onClose={() => setLosing(false)} onLost={(reason) => move('lost', reason)} />}
+    {losing && <LostDialog deal={deal} onClose={() => setLosing(false)} onLost={(lost) => move('lost', lost)} />}
   </>
 }
 

@@ -11,6 +11,7 @@ import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse;
+import org.myweb.flowmat.crm.api.dto.response.LostReasonTotals;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
@@ -118,6 +119,12 @@ public class CrmController {
                                                   @RequestParam(value = "ownerId", required = false) String ownerId,
                                                   @RequestParam(value = "zone", required = false) String zone) {
         return ApiResponse.ok(forecasts.forecast(projectId, ownerId, zone));
+    }
+
+    @GetMapping("/opportunities/lost-reasons")
+    public ApiResponse<List<LostReasonTotals>> lostReasons(@RequestParam(value = "projectId", required = false) String projectId,
+                                                           @RequestParam(value = "ownerId", required = false) String ownerId) {
+        return ApiResponse.ok(forecasts.lostReasons(projectId, ownerId));
     }
 
     @GetMapping("/opportunities/{opportunityId}")

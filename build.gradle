@@ -1,6 +1,6 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.2.0'
+	id 'org.springframework.boot' version '4.2.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'jacoco'
 }
@@ -49,6 +49,8 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// -Ptest.forks=N runs N test JVMs side by side, each with its own throwaway Postgres.
+	maxParallelForks = providers.gradleProperty('test.forks').map { it as int }.getOrElse(1)
 	finalizedBy tasks.named('jacocoTestReport')
 }
 
@@ -82,7 +84,7 @@ jacocoTestCoverageVerification {
 // Copies the CRM tables from one database to another and compares counts and sums (docs/migration.md).
 tasks.register('migrateData', JavaExec) {
 	group = 'migration'
-	description = 'Copies crm_contact, opportunity and crm_activity between two databases (docs/migration.md).'
+	description = 'Copies crm_contact, opportunity, opportunity_line and crm_activity between two databases (docs/migration.md).'
 	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'org.myweb.flowmat.crm.migration.CrmDataMigration'
 	if (project.hasProperty('migrationArgs')) {

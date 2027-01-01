@@ -10,7 +10,7 @@ import java.time.OffsetDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** A deal being worked on with a customer, up to a quote (ADR-060 decisions 4-5, V1). */
+/** A deal being worked on with a customer, up to a quote (FlowMat ADR-060 decisions 4-5, V152). */
 @Getter
 @Setter
 @Entity
@@ -34,6 +34,8 @@ public class Opportunity {
     @Column(length = 20)
     private String stage;
     private BigDecimal expectedAmount;
+    /** How likely it is to be won, a whole percent from 0 to 100; null when not judged (V169). */
+    private Integer probability;
     private LocalDate expectedCloseOn;
     private String ownerId;
     @Column(length = 500)

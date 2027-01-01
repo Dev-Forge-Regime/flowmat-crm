@@ -12,16 +12,19 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * Copies the CRM's tables from one database to another and compares them (docs/migration.md). The source is only read, in a
  * read-only transaction. Writing is an upsert by primary key in one transaction, so running it again changes nothing and a
- * failure leaves the target as it was. Rows only the target has are never removed by a copy; they are reported.
+ * failure leaves the target as it was. Rows only the target has are never removed by a copy; they are reported. The one exception is
+ * an opportunity's lines: when the source has the opportunity, its lines become the source's, as the opportunity itself does.
  *
  * <p>Modes: {@code copy} writes and then compares; {@code verify} only compares; {@code rollback} empties the target's CRM tables,
  * and refuses when the target holds a row the source does not (written after cutover) unless {@code --force} is given.
@@ -45,8 +48,8 @@ public final class CrmDataMigration {
         }
     }
 
-    /** What a run did: rows written per table, the comparison, and rows only the target has. */
-    public record Report(Map<String, Integer> written, List<Check> checks, Map<String, Long> onlyInTarget) {
+    /** What a run did: rows written per table, replaced parts removed per table, the comparison, and rows only the target has. */
+    public record Report(Map<String, Integer> written, Map<String, Integer> removed, List<Check> checks, Map<String, Long> onlyInTarget) {
         public boolean agrees() {
             return checks.stream().allMatch(Check::ok) && onlyInTarget.values().stream().allMatch(count -> count == 0);
         }
@@ -128,12 +131,16 @@ public final class CrmDataMigration {
                 }
             }
             Map<String, Integer> written = new LinkedHashMap<>();
+            Map<String, Integer> removed = new LinkedHashMap<>();
             if (options.mode() == Mode.ROLLBACK) {
                 rollback(source, target, options.force(), out);
                 target.commit();
             } else if (options.mode() == Mode.COPY) {
                 try {
                     for (CrmTables.Table table : CrmTables.ALL) {
+                        if (table.owner() != null) {
+                            removed.put(table.name(), removeReplacedParts(source, target, table));
+                        }
                         written.put(table.name(), copy(source, target, table));
                     }
                     target.commit();
@@ -142,7 +149,7 @@ public final class CrmDataMigration {
                     throw e;
                 }
             }
-            Report report = new Report(written, compare(source, target), onlyInTarget(source, target));
+            Report report = new Report(written, removed, compare(source, target), onlyInTarget(source, target));
             source.commit();
             target.commit();
             print(options.mode(), report, out);
@@ -175,6 +182,37 @@ public final class CrmDataMigration {
                 return rows.getBoolean(1);
             }
         }
+    }
+
+    /** Removes the target's parts that the source no longer has, of owners the source does have. Returns how many. */
+    private static int removeReplacedParts(Connection source, Connection target, CrmTables.Table table) throws SQLException {
+        Set<String> parts = keys(source, table.key(), table.name());
+        Set<String> owners = keys(source, table.owner(), CrmTables.OPPORTUNITY.name());
+        int removed = 0;
+        try (Statement read = target.createStatement();
+             ResultSet rows = read.executeQuery("select " + table.key() + ", " + table.owner() + " from " + table.name());
+             PreparedStatement delete = target.prepareStatement("delete from " + table.name() + " where " + table.key() + " = ?")) {
+            while (rows.next()) {
+                if (!parts.contains(rows.getString(1)) && owners.contains(rows.getString(2))) {
+                    delete.setString(1, rows.getString(1));
+                    delete.addBatch();
+                    removed++;
+                }
+            }
+            delete.executeBatch();
+        }
+        return removed;
+    }
+
+    private static Set<String> keys(Connection connection, String column, String table) throws SQLException {
+        Set<String> found = new HashSet<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("select " + column + " from " + table)) {
+            while (rows.next()) {
+                found.add(rows.getString(1));
+            }
+        }
+        return found;
     }
 
     /** Upserts every source row; a row already the same is left alone. Returns how many rows were inserted or changed. */
@@ -275,23 +313,9 @@ public final class CrmDataMigration {
     static Map<String, Long> onlyInTarget(Connection source, Connection target) throws SQLException {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (CrmTables.Table table : CrmTables.ALL) {
-            java.util.Set<String> known = new java.util.HashSet<>();
-            try (Statement statement = source.createStatement();
-                 ResultSet rows = statement.executeQuery("select " + table.key() + " from " + table.name())) {
-                while (rows.next()) {
-                    known.add(rows.getString(1));
-                }
-            }
-            long extra = 0;
-            try (Statement statement = target.createStatement();
-                 ResultSet rows = statement.executeQuery("select " + table.key() + " from " + table.name())) {
-                while (rows.next()) {
-                    if (!known.contains(rows.getString(1))) {
-                        extra++;
-                    }
-                }
-            }
-            counts.put(table.name(), extra);
+            Set<String> extra = keys(target, table.key(), table.name());
+            extra.removeAll(keys(source, table.key(), table.name()));
+            counts.put(table.name(), (long) extra.size());
         }
         return counts;
     }
@@ -315,9 +339,10 @@ public final class CrmDataMigration {
 
     private static void print(Mode mode, Report report, PrintStream out) {
         report.written().forEach((table, count) -> out.println("copy: " + table + " inserted or changed " + count + " row(s)"));
-        out.printf("%-13s %-22s %-34s %-34s %s%n", "table", "measure", "source", "target", "ok");
+        report.removed().forEach((table, count) -> out.println("copy: " + table + " removed " + count + " replaced row(s)"));
+        out.printf("%-16s %-22s %-34s %-34s %s%n", "table", "measure", "source", "target", "ok");
         for (Check check : report.checks()) {
-            out.printf("%-13s %-22s %-34s %-34s %s%n", check.table(), check.measure(), check.source(), check.target(),
+            out.printf("%-16s %-22s %-34s %-34s %s%n", check.table(), check.measure(), check.source(), check.target(),
                 check.ok() ? "yes" : "NO");
         }
         report.onlyInTarget().forEach((table, count) -> out.println("only in target: " + table + " " + count));

@@ -19,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
@@ -135,7 +136,7 @@ class HttpAdaptersTest {
         answers.put("/partners/c", new Answer(404, "{\"success\":false}"));
         answers.put("/partners/d", new Answer(403, "{\"success\":false}"));
         answers.put("/partners/e", new Answer(503, "{\"success\":false}"));
-        answers.put("/partners?projectId=p1", ok("[" + partner("a", "p1", "Bakery", true) + "," + partner("m", "p1", "Mill", false) + "]"));
+        answers.put("/partners?projectId=p1&includeInactive=true", ok("[" + partner("a", "p1", "Bakery", true) + "," + partner("m", "p1", "Mill", false) + "]"));
         HttpPartnerQuery partners = new HttpPartnerQuery(client);
         assertEquals(new PartnerView("a", "p1", "Bakery", true, true), partners.find("p1", "a").orElseThrow());
         assertTrue(partners.find("p1", "b").isEmpty());
@@ -144,7 +145,23 @@ class HttpAdaptersTest {
         assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> partners.find("p1", "e")).getErrorCode());
         assertEquals(2, partners.list("p1").size());
         assertEquals(2, partners.list("p1").size());
-        assertEquals(1, asked.stream().filter("/partners?projectId=p1"::equals).count());
+        assertEquals(1, asked.stream().filter("/partners?projectId=p1&includeInactive=true"::equals).count());
+    }
+
+    @Test
+    void itemsAreReadOnceWithTheirUnits() {
+        answers.put("/units?includeInactive=true", ok("[{\"unitId\":\"u1\",\"unitCode\":\"EA\"}]"));
+        answers.put("/items?projectId=p1", ok("[{\"itemId\":\"i1\",\"projectId\":\"p1\",\"itemCode\":\"BREAD\",\"itemName\":\"Bread\","
+            + "\"unitId\":\"u1\"},{\"itemId\":\"i2\",\"projectId\":\"p1\",\"itemCode\":\"CAKE\",\"itemName\":\"Cake\",\"unitId\":null}]"));
+        HttpItemQuery items = new HttpItemQuery(client);
+        assertTrue(items.findAll("p1", List.of()).isEmpty());
+        assertTrue(asked.isEmpty());
+        assertEquals(new ItemView("i1", "p1", "BREAD", "Bread", "EA"), items.find("p1", "i1").orElseThrow());
+        assertTrue(items.find("p1", "deleted").isEmpty());
+        assertEquals(Map.of("i2", new ItemView("i2", "p1", "CAKE", "Cake", null)), items.findAll("p1", List.of("i2", "deleted")));
+        assertEquals(List.of("/units?includeInactive=true", "/items?projectId=p1"), asked);
+        answers.put("/items?projectId=p2", new Answer(500, "{\"success\":false}"));
+        assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> items.find("p2", "i1")).getErrorCode());
     }
 
     @Test

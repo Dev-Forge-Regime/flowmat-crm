@@ -2,15 +2,19 @@ package org.myweb.flowmat.crm.api.dto.request;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
- * A deal with a customer (ADR-060 decision 4), sent whole.
+ * A deal with a customer (FlowMat ADR-060 decision 4), sent whole.
  *
  * @param stage           lead, qualified, proposal, won or lost; lead for a new one when left out
- * @param expectedAmount  whole won, 0 or more; null when not known
+ * @param expectedAmount  whole won, 0 or more; null when not known. With lines it is their total, so it is left out or sent as that
+ * @param probability     how likely it is to be won, a whole percent from 0 to 100; null when not judged
+ * @param lines           the items it is for (decision 8), at most 200; null keeps the lines it has, empty takes them all off
  * @param lostReason      required when the stage is lost
  * @param expectedVersion the version the form loaded; null for a new opportunity
  */
 public record OpportunityRequest(String projectId, String partnerId, String title, String stage, BigDecimal expectedAmount,
-                                 LocalDate expectedCloseOn, String lostReason, String note, Long expectedVersion) {
+                                 Integer probability, LocalDate expectedCloseOn, String lostReason, String note,
+                                 List<OpportunityLineRequest> lines, Long expectedVersion) {
 }

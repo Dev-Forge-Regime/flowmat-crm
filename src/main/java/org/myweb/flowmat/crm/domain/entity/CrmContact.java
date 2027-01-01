@@ -8,7 +8,7 @@ import java.time.OffsetDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** A person at a partner (ADR-060 decision 2, V1). Switched off, never removed. */
+/** A person at a partner (FlowMat ADR-060 decision 2, V152). Switched off, never removed. */
 @Getter
 @Setter
 @Entity

@@ -1,17 +1,15 @@
 package org.myweb.flowmat.crm.repository;
 
 import jakarta.persistence.LockModeType;
-import java.util.List;
 import java.util.Optional;
 import org.myweb.flowmat.crm.domain.entity.Opportunity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface OpportunityRepository extends JpaRepository<Opportunity, String> {
-    List<Opportunity> findAllByProjectId(String projectId);
-
+public interface OpportunityRepository extends JpaRepository<Opportunity, String>, JpaSpecificationExecutor<Opportunity> {
     long countByProjectId(String projectId);
 
     Optional<Opportunity> findBySalesOrderId(String salesOrderId);

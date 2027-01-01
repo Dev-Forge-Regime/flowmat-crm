@@ -1,10 +1,14 @@
 package org.myweb.flowmat.crm.support;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.myweb.flowmat.crm.flowmat.ItemQuery;
+import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.flowmat.ProjectAccess;
@@ -15,7 +19,7 @@ import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
 
 /**
- * FlowMat in memory, in place of its HTTP API: projects with members' roles, partners and sales orders. The bearer token is the
+ * FlowMat in memory, in place of its HTTP API: projects with members' roles, partners, items and sales orders. The bearer token is the
  * user's id. It refuses as FlowMat does: 401 without a token, 404 for an unknown project, 403 for a non-member or too low a role.
  */
 public class FakeFlowMat {
@@ -23,6 +27,7 @@ public class FakeFlowMat {
 
     private final Map<String, Map<String, String>> members = new ConcurrentHashMap<>();
     private final Map<String, PartnerView> partnerRows = new ConcurrentHashMap<>();
+    private final Map<String, ItemView> itemRows = new ConcurrentHashMap<>();
     private final Map<String, SalesOrderView> orders = new ConcurrentHashMap<>();
 
     public void project(String projectId, String ownerId) {
@@ -35,6 +40,15 @@ public class FakeFlowMat {
 
     public void partner(String projectId, String partnerId, String name, boolean customer) {
         partnerRows.put(partnerId, new PartnerView(partnerId, projectId, name, customer, true));
+    }
+
+    public void item(String projectId, String itemId, String code) {
+        itemRows.put(itemId, new ItemView(itemId, projectId, code, code.toLowerCase(), "EA"));
+    }
+
+    /** FlowMat no longer lists the item. */
+    public void deleteItem(String itemId) {
+        itemRows.remove(itemId);
     }
 
     public void order(String projectId, String salesOrderId, String number, String status, String partnerId) {
@@ -85,6 +99,21 @@ public class FakeFlowMat {
         @Override
         public List<PartnerView> list(String projectId) {
             return partnerRows.values().stream().filter(one -> one.projectId().equals(projectId)).toList();
+        }
+    };
+
+    /** FlowMat's items. */
+    public final ItemQuery items = new ItemQuery() {
+        @Override
+        public Optional<ItemView> find(String projectId, String itemId) {
+            return Optional.ofNullable(itemRows.get(itemId)).filter(one -> one.projectId().equals(projectId));
+        }
+
+        @Override
+        public Map<String, ItemView> findAll(String projectId, Collection<String> itemIds) {
+            Map<String, ItemView> found = new HashMap<>();
+            itemIds.forEach(id -> find(projectId, id).ifPresent(one -> found.put(id, one)));
+            return found;
         }
     };
 

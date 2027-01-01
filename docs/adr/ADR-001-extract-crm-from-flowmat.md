@@ -4,7 +4,7 @@
 
 ## 상태
 
-> **리허설이다.** FlowMat ADR-079의 C4(이전·독립 배포) 전에는 운영에 쓰지 않는다. 살아 있는 사본은 FlowMat의 `crm` 하나다(ADR-079 결정 12).
+> **정본 후보다(2027-01-01).** 새 기능은 이 저장소에서만 만든다. FlowMat ADR-079의 C4(이전·독립 배포) 승인 전에는 운영에 쓰지 않는다. 2026-12-05의 리허설을 FlowMat `dev`의 `bc9e6140`까지 맞춘 것이 [§6](#6-리허설-뒤의-변경2027-01-01)이다.
 
 **Accepted (2026-12-05).** 코드·스키마·데이터 이전 도구를 이 저장소로 옮겼다. **전환(cutover)은 하지 않았다.** FlowMat은 지금도 자기 `crm` 모듈로 CRM 화면을 서비스한다. 운영 DB의 데이터 이전과 라우팅 전환은 사람이 정확한 대상을 확인하고 따로 승인한 뒤 [이전 절차](../migration.md)대로 한다.
 
@@ -82,6 +82,21 @@
 - 대조: 표마다 건수, 켜진 담당자 수, 예상 금액 합계, 수주·견적 수, 판(version) 합계, 열린·끝난 할 일 수, 모든 칼럼의 체크섬(md5). 하나라도 다르면 종료 코드 1이다. 개인정보인 행 내용은 출력하지 않는다.
 - `rollback`은 대상의 crm 표를 비운다. 원본에 없는 행(전환 뒤에 쓴 것)이 있으면 `--force` 없이는 거절한다.
 - 비밀번호는 명령줄이 아니라 환경 변수(`CRM_MIGRATION_SOURCE_PASSWORD`, `CRM_MIGRATION_TARGET_PASSWORD`)로 받는다.
+
+### 6. 리허설 뒤의 변경(2027-01-01)
+
+2026-12-05 뒤 FlowMat `crm`에서 바뀐 것은 셋이고 모두 옮겼다.
+
+| FlowMat | 여기 |
+|---|---|
+| V169(2026-12-18): 기회의 확률과 품목 줄(`opportunity_line`), 예측 금액(FlowMat ADR-060 결정 8) | `V2__opportunity_lines.sql`, `OpportunityLine`, 요청·응답의 `probability`·`lines`·`weightedAmount` |
+| 문서 번호의 차례(2026-12-25, `DocumentNumbers`) | `crm.global.DocumentNumbers` |
+| V190(2026-12-26): `/opportunities/search`, `/opportunities/totals`, `open`(FlowMat ADR-103) | `OpportunitySearchService`, `crm.global.paging`, V2의 `idx_opportunity_page` |
+
+- **품목은 `ItemQuery`로 묻는다.** HTTP 구현은 `GET /items?projectId=`와 `GET /units`를 한 요청에 한 번만 부른다. 줄이 없는 기회만 있으면 부르지 않는다.
+- **품목의 알려진 차이 둘(받아들인 것).** FlowMat은 줄을 저장하는 동안 품목 행을 잡지만 HTTP로는 잡지 못한다. 그 사이 품목이 지워지면 지워진 품목을 가리키는 줄이 남을 수 있다. 또 FlowMat의 공개 API는 지워진 품목을 주지 않으므로, 그런 줄의 코드·이름·단위는 비고 `itemId`만 남는다(FlowMat 안에서는 이름까지 보인다).
+- **거래처 목록은 끈 거래처까지 받는다**(`includeInactive=true`). 리허설은 이것을 빼먹어, 끈 거래처의 기회에 이름이 비었다.
+- **이전 도구는 기회의 줄을 기회와 함께 바꾼다.** FlowMat은 줄을 고칠 때마다 지우고 새 id로 다시 쓴다. 그래서 `copy`는 원본에 있는 기회의 줄 가운데 원본에 없는 것을 대상에서 지우고 나서 쓴다. 대상에만 있는 기회와 그 줄은 지우지 않는다.
 
 ## 결정하지 않은 것
 

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -138,9 +139,94 @@ class CrmIntegrationTest extends IntegrationTestSupport {
             .content("{\"expectedCloseOn\":\"not a date\"}")).andExpect(result -> assertEquals(400, result.getResponse().getStatus()));
 
         // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
-        assertEquals(2, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
+        assertEquals(3, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "
             + "and confrelid::regclass::text not in ('crm_contact', 'opportunity')", Integer.class));
+    }
+
+    /**
+     * The items a deal is for and how likely it is (FlowMat ADR-060 decision 8): the lines' total is its expected amount, the weighted amount
+     * is that × the probability, an item of another project is refused, a request without lines keeps them, and an empty list takes
+     * them off so the amount is typed again.
+     */
+    @Test
+    void anOpportunityKeepsItemLinesAndAProbability() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String project = "lines-" + tag;
+        String other = "other-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.project(other, OWNER);
+        String bakery = "bakery-l-" + tag;
+        flowMat.partner(project, bakery, "Bakery " + tag, true);
+        String bread = "bread-" + tag;
+        String cake = "cake-" + tag;
+        String elsewhere = "elsewhere-" + tag;
+        flowMat.item(project, bread, "CRM-L-BREAD-" + tag);
+        flowMat.item(project, cake, "CRM-L-CAKE-" + tag);
+        flowMat.item(other, elsewhere, "CRM-L-OTHER-" + tag);
+
+        Map<String, Object> foreign = opportunity(project, bakery, "Weekly bread", null, null, null);
+        foreign.put("lines", List.of(line(bread, "200", "2400"), line(elsewhere, "1", "100")));
+        call(OWNER, post("/opportunities"), foreign, 400);
+        Map<String, Object> wrongTotal = opportunity(project, bakery, "Weekly bread", null, "1000", null);
+        wrongTotal.put("lines", List.of(line(bread, "200", "2400")));
+        call(OWNER, post("/opportunities"), wrongTotal, 400);
+        Map<String, Object> unlikely = opportunity(project, bakery, "Weekly bread", null, null, null);
+        unlikely.put("probability", 101);
+        call(OWNER, post("/opportunities"), unlikely, 400);
+        assertEquals(0, jdbc.queryForObject("select count(*) from opportunity where project_id = ?", Integer.class, project));
+
+        Map<String, Object> body = opportunity(project, bakery, "Weekly bread", null, null, null);
+        body.put("probability", 40);
+        body.put("lines", List.of(line(bread, "200", "2400"), line(cake, "2.5", "10000.25")));
+        JsonNode opp = call(OWNER, post("/opportunities"), body, 200);
+        assertEquals(0, new BigDecimal("505001").compareTo(opp.path("expectedAmount").decimalValue()));
+        assertEquals(40, opp.path("probability").asInt());
+        assertEquals(0, new BigDecimal("202000").compareTo(opp.path("weightedAmount").decimalValue()));
+        assertEquals(2, opp.path("lines").size());
+        assertEquals("CRM-L-CAKE-" + tag, opp.path("lines").get(1).path("itemCode").asText());
+        assertEquals(0, new BigDecimal("25000.625").compareTo(opp.path("lines").get(1).path("lineValue").decimalValue()));
+        String oppPath = "/opportunities/" + opp.path("opportunityId").asText();
+
+        // A stage change that leaves the lines out keeps them, and its amount is still their total.
+        Map<String, Object> qualified = opportunity(project, bakery, "Weekly bread", "qualified", "505001", 0L);
+        qualified.put("probability", 60);
+        JsonNode kept = call(OWNER, put(oppPath), qualified, 200);
+        assertEquals(2, kept.path("lines").size());
+        assertEquals(0, new BigDecimal("303000").compareTo(kept.path("weightedAmount").decimalValue()));
+        Map<String, Object> moved = opportunity(project, bakery, "Weekly bread", "qualified", null, 1L);
+        moved.put("lines", List.of(line(elsewhere, "1", "100")));
+        call(OWNER, put(oppPath), moved, 400);
+        assertEquals(2, call(OWNER, get(oppPath), null, 200).path("lines").size());
+
+        // The list carries the lines and the weighted amount; no probability means no weighted amount.
+        JsonNode listed = call(OWNER, get("/opportunities").param("projectId", project), null, 200);
+        assertEquals(1, listed.size());
+        assertEquals(bread, listed.get(0).path("lines").get(0).path("itemId").asText());
+
+        // An item deleted in FlowMat leaves its line with the id only (docs/adr/ADR-001 decision 3).
+        flowMat.deleteItem(cake);
+        JsonNode gone = call(OWNER, get(oppPath), null, 200).path("lines").get(1);
+        assertEquals(cake, gone.path("itemId").asText());
+        assertTrue(gone.path("itemCode").isNull());
+
+        for (List<?> wrong : List.of(List.of(line(bread, "0", "1")), List.of(line(bread, "1", "-1")), List.of(line(bread, "1.00001", "1")),
+            List.of(line(bread, "12345678901", "1")), java.util.Collections.nCopies(201, line(bread, "1", "1")),
+            List.of(Map.of("itemId", bread, "quantity", 1)), java.util.Collections.singletonList(null))) {
+            Map<String, Object> refused = opportunity(project, bakery, "Weekly bread", "qualified", null, 1L);
+            refused.put("lines", wrong);
+            call(OWNER, put(oppPath), refused, 400);
+        }
+        Map<String, Object> cleared = opportunity(project, bakery, "Weekly bread", "qualified", "480000", 1L);
+        cleared.put("lines", List.of());
+        JsonNode none = call(OWNER, put(oppPath), cleared, 200);
+        assertEquals(0, none.path("lines").size());
+        assertEquals(0, new BigDecimal("480000").compareTo(none.path("expectedAmount").decimalValue()));
+        assertTrue(none.path("weightedAmount").isNull());
+    }
+
+    private static Map<String, Object> line(String item, String quantity, String unitPrice) {
+        return Map.of("itemId", item, "quantity", new BigDecimal(quantity), "unitPrice", new BigDecimal(unitPrice));
     }
 
     private static Map<String, Object> contact(String project, String partner, String name, String email, Long expectedVersion) {

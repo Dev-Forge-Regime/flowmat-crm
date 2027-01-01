@@ -8,8 +8,11 @@ import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.QuoteLinkRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
 import org.myweb.flowmat.crm.application.CrmService;
+import org.myweb.flowmat.crm.application.OpportunitySearchService;
 import org.myweb.flowmat.crm.global.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -22,11 +25,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Contacts, activities and opportunities (FlowMat ADR-060, CRM-lite). */
+/** Contacts, activities and opportunities (FlowMat ADR-060). */
 @RestController
 @RequiredArgsConstructor
 public class CrmController {
     private final CrmService crm;
+    private final OpportunitySearchService opportunitySearch;
 
     @GetMapping("/crm-contacts")
     public ApiResponse<List<CrmContactResponse>> contacts(@RequestParam(value = "projectId", required = false) String projectId,
@@ -52,7 +56,7 @@ public class CrmController {
         return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId));
     }
 
-    /** Next steps not done yet, earliest first (ADR-060 decision 6). */
+    /** Next steps not done yet, earliest first (FlowMat ADR-060 decision 6). */
     @GetMapping("/crm-follow-ups")
     public ApiResponse<List<CrmActivityResponse>> followUps(@RequestParam(value = "projectId", required = false) String projectId) {
         return ApiResponse.ok(crm.followUps(projectId));
@@ -70,8 +74,26 @@ public class CrmController {
 
     @GetMapping("/opportunities")
     public ApiResponse<List<OpportunityResponse>> opportunities(@RequestParam(value = "projectId", required = false) String projectId,
-                                                                @RequestParam(value = "stage", required = false) String stage) {
-        return ApiResponse.ok(crm.opportunities(projectId, stage));
+                                                                @RequestParam(value = "stage", required = false) String stage,
+                                                                @RequestParam(value = "open", defaultValue = "false") boolean open) {
+        return ApiResponse.ok(crm.opportunities(projectId, stage, open));
+    }
+
+    /** A page of the opportunities that match, newest first (FlowMat ADR-103). */
+    @GetMapping("/opportunities/search")
+    public ApiResponse<OpportunityPageResponse> searchOpportunities(@RequestParam(value = "projectId", required = false) String projectId,
+                                                                    @RequestParam(value = "stage", required = false) String stage,
+                                                                    @RequestParam(value = "q", required = false) String text,
+                                                                    @RequestParam(value = "limit", required = false) Integer limit,
+                                                                    @RequestParam(value = "cursor", required = false) String cursor) {
+        return ApiResponse.ok(opportunitySearch.search(projectId, stage, text, limit, cursor));
+    }
+
+    /** What the opportunities at each stage add up to; with {@code q}, those the search finds with it. */
+    @GetMapping("/opportunities/totals")
+    public ApiResponse<List<OpportunityStageTotals>> opportunityTotals(@RequestParam(value = "projectId", required = false) String projectId,
+                                                                       @RequestParam(value = "q", required = false) String text) {
+        return ApiResponse.ok(opportunitySearch.totals(projectId, text));
     }
 
     @GetMapping("/opportunities/{opportunityId}")
@@ -90,7 +112,7 @@ public class CrmController {
         return ApiResponse.ok(crm.change(opportunityId, request));
     }
 
-    /** Links the quote the opportunity led to (ADR-060 decision 5). */
+    /** Links the quote the opportunity led to (FlowMat ADR-060 decision 5). */
     @PostMapping("/opportunities/{opportunityId}/quote")
     public ApiResponse<OpportunityResponse> linkQuote(@PathVariable("opportunityId") String opportunityId,
                                                       @RequestBody(required = false) QuoteLinkRequest request) {

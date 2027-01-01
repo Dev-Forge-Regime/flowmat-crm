@@ -10,9 +10,10 @@
 |---|---|---|
 | `crm_contact` | `contact_id` | `project_id`, `partner_id`, `created_by`, `updated_by` |
 | `opportunity` | `opportunity_id` | `project_id`, `partner_id`, `sales_order_id`, `owner_id`, `created_by`, `updated_by` |
+| `opportunity_line` | `line_id` | `item_id` (+ 같은 DB의 `opportunity_id`) |
 | `crm_activity` | `activity_id` | `project_id`, `partner_id`, `created_by` (+ 같은 DB의 `contact_id`, `opportunity_id`) |
 
-id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·수주·사용자 id가 바뀌지 않으므로 옮긴 뒤에도 FlowMat API로 그대로 찾힌다. 쓰는 순서는 `crm_contact` → `opportunity` → `crm_activity`이고, 비울 때는 거꾸로다.
+id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·품목·수주·사용자 id가 바뀌지 않으므로 옮긴 뒤에도 FlowMat API로 그대로 찾힌다. 쓰는 순서는 `crm_contact` → `opportunity` → `opportunity_line` → `crm_activity`이고, 비울 때는 거꾸로다.
 
 ## 2. 준비
 
@@ -21,13 +22,13 @@ id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·수주·사�
    CREATE ROLE flowmat_crm LOGIN PASSWORD '...';
    CREATE DATABASE flowmat_crm OWNER flowmat_crm;
    ```
-2. 서비스를 그 DB로 한 번 띄워 Flyway가 `V1__crm.sql`을 적용하게 한다(`.env.example`의 `CRM_DB_URL` 등). 앱은 띄우면 바로 마이그레이션하므로 **FlowMat의 DB를 `CRM_DB_URL`로 주지 않는다.**
+2. 서비스를 그 DB로 한 번 띄워 Flyway가 마이그레이션(V1, V2…)을 적용하게 한다(`.env.example`의 `CRM_DB_URL` 등). 앱은 띄우면 바로 마이그레이션하므로 **FlowMat의 DB를 `CRM_DB_URL`로 주지 않는다.**
 3. FlowMat 운영 DB에 읽기 전용 계정을 만든다(DBA가 한다).
    ```sql
    CREATE ROLE crm_export LOGIN PASSWORD '...';
    GRANT CONNECT ON DATABASE flowmat TO crm_export;
    GRANT USAGE ON SCHEMA public TO crm_export;
-   GRANT SELECT ON crm_contact, opportunity, crm_activity TO crm_export;
+   GRANT SELECT ON crm_contact, opportunity, opportunity_line, crm_activity TO crm_export;
    ```
 4. 연결은 TLS로 한다(JDBC URL에 `?sslmode=require` 이상). 담당자 이름·전화·이메일은 개인정보다. 도구는 행 내용을 출력하지 않는다.
 
@@ -47,7 +48,8 @@ ARGS="--source-url=jdbc:postgresql://<flowmat-host>:5432/flowmat?sslmode=require
 
 - `copy`는 기본 키로 upsert한다. 같은 행은 건드리지 않으므로 몇 번을 돌려도 결과가 같다(두 번째부터 "inserted or changed 0 row(s)"). FlowMat에서 바뀐 행만 다시 쓴다.
 - 모든 쓰기는 한 트랜잭션이다. 중간에 실패하면 대상은 실행 전 그대로다.
-- 대상에만 있는 행은 지우지 않고 `only in target`으로 보고한다.
+- 대상에만 있는 행은 지우지 않고 `only in target`으로 보고한다. 하나만 다르다: 원본에 있는 기회의 품목 줄은 원본의 것으로 바꾼다(`removed N replaced row(s)`). FlowMat이 줄을 고칠 때마다 새 id로 다시 쓰기 때문이다.
+- 원본이 FlowMat V169보다 앞이면 `opportunity_line`이 없어 거절한다.
 - 원본과 대상이 같은 URL이거나, 어느 쪽에 crm 표가 없으면 아무것도 하지 않고 거절한다(종료 코드 2).
 
 ### 출력과 판정
@@ -70,7 +72,8 @@ result: the two databases agree
 | 표 | 대조하는 것 |
 |---|---|
 | `crm_contact` | 건수, 켜진 담당자 수, 판 합계, 체크섬 |
-| `opportunity` | 건수, 예상 금액 합계(원), 수주 단계 수, 견적이 이어진 수, 판 합계, 체크섬 |
+| `opportunity` | 건수, 예상 금액 합계(원), 확률 합계, 수주 단계 수, 견적이 이어진 수, 판 합계, 체크섬 |
+| `opportunity_line` | 건수, 수량 × 단가의 합계, 체크섬 |
 | `crm_activity` | 건수, 열린 할 일 수, 끝난 할 일 수, 체크섬 |
 
 체크섬은 기본 키 순서로 모든 칼럼을 글자로 이어 붙인 md5다(두 쪽 모두 UTC로 읽는다). 하나라도 `NO`이거나 `only in target`이 0이 아니면 종료 코드는 1이다. 전환(ADR-001 §4의 6단계)은 종료 코드 0일 때만 한다.
@@ -90,7 +93,7 @@ result: the two databases agree
 ./gradlew migrateData -PmigrationArgs="rollback $ARGS"
 ```
 
-**전환 뒤(지켜보는 기간).** 새 DB에 그동안 쓴 행이 있다. `rollback`은 이것을 지우지 않으려고 거절한다("written after cutover").
+**전환 뒤(지켜보는 기간).** 새 DB에 그동안 쓴 행이 있다. `rollback`은 이것을 지우지 않으려고 거절한다("written after cutover"). 전환 전인데 거절하면 마지막 `copy` 뒤 FlowMat에서 품목 줄이 바뀐 것이다. `copy`를 한 번 더 한 뒤 한다.
 
 1. 프록시에서 CRM 경로의 쓰기를 막는다.
 2. 새 DB의 행을 FlowMat으로 거꾸로 복사한다. 같은 도구에 원본과 대상을 바꿔 준다. 이때 FlowMat 쪽은 쓰기 계정이 필요하다(사람의 별도 승인). FlowMat의 `project` 외래 키는 그대로 있으므로, FlowMat에 없는 프로젝트를 가리키는 행이 있으면 복사 전체가 실패하고 FlowMat은 그대로다.
@@ -103,11 +106,11 @@ result: the two databases agree
 
 ## 6. 리허설
 
-`MigrationRehearsalTest`가 CI마다 같은 일을 버리는 Postgres 둘에서 한다. FlowMat의 V152(사본: `src/test/resources/flowmat-fixture/V152__crm.sql`)로 원본을, 이 저장소의 Flyway로 대상을 만들고, 700·120·900행(한 번에 쓰는 500행보다 많게)을 넣어 다음을 본다.
+`MigrationRehearsalTest`가 CI마다 같은 일을 버리는 Postgres 둘에서 한다. FlowMat의 V152·V169·V190(사본: `src/test/resources/flowmat-fixture/`)으로 원본을, 이 저장소의 Flyway로 대상을 만들고, 담당자 700, 기회 120, 품목 줄 300, 연락 900행(한 번에 쓰는 500행보다 많게)을 넣어 다음을 본다.
 
 - 두 스키마가 `project` 외래 키만 빼고 같다.
 - `copy` 뒤 일치, 다시 돌리면 0건, 원본의 체크섬이 그대로.
-- 원본이 바뀌면 다음 `copy`가 그 행만 쓴다.
+- 원본이 바뀌면 다음 `copy`가 그 행만 쓴다. 바뀐 기회의 옛 줄은 없어진다.
 - 대상에만 있는 행이 보고되고, `rollback`이 거절되며, 거꾸로 복사한 뒤에는 `rollback`이 된다.
 - 대상이 거절하는 행이 있으면 대상은 실행 전 그대로다.
 

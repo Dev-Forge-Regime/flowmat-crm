@@ -1,5 +1,6 @@
 package org.myweb.flowmat.crm.support;
 
+import org.myweb.flowmat.crm.flowmat.ItemQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.ProjectAccess;
 import org.myweb.flowmat.crm.flowmat.SalesOrderQuery;
@@ -47,6 +48,12 @@ public abstract class IntegrationTestSupport {
         @Primary
         PartnerQuery fakePartnerQuery(FakeFlowMat flowMat) {
             return flowMat.partners;
+        }
+
+        @Bean
+        @Primary
+        ItemQuery fakeItemQuery(FakeFlowMat flowMat) {
+            return flowMat.items;
         }
 
         @Bean

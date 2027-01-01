@@ -1,21 +1,21 @@
 # flowmat-crm
 
-> **리허설이다.** FlowMat ADR-079의 C4(이전·독립 배포) 전에는 운영에 쓰지 않는다. 살아 있는 사본은 FlowMat의 `crm` 하나다(ADR-079 결정 12).
+> **정본 후보다.** CRM의 새 기능은 이 저장소에서만 만든다(2027-01-01부터, FlowMat의 `crm`은 고치지 않는다). 운영은 아직 FlowMat의 `crm`이 서비스하고, FlowMat ADR-079의 C4(이전·독립 배포) 승인 전에는 이 저장소를 운영에 쓰지 않는다.
 
 FlowMat의 CRM-lite(거래처 담당자, 연락 기록과 다음 할 일, 영업 기회에서 견적까지)를 자기 DB로 혼자 도는 서비스로 옮긴 저장소다. 무엇을 옮겼고 외래 키를 어떻게 끊었는지, 전환 순서는 [ADR-001](docs/adr/ADR-001-extract-crm-from-flowmat.md)에 있다.
 
-**지금 상태:** 코드·스키마·이전 도구는 여기 있고 테스트가 돈다. **전환 전이다.** 운영에서 CRM 화면은 아직 FlowMat의 `crm` 모듈이 서비스한다.
+**지금 상태:** FlowMat `dev`의 `bc9e6140`(2027-01-01)까지의 `crm`을 모두 옮겼다(V152·V169·V190, 쪽으로 찾기와 단계 합계). 코드·스키마·이전 도구가 여기 있고 테스트가 돈다. **전환 전이다.** 운영에서 CRM 화면은 아직 FlowMat의 `crm` 모듈이 서비스한다.
 
 ## 구조
 
 | 위치 | 내용 |
 |---|---|
 | `src/main/java/org/myweb/flowmat/crm/{api,application,domain,repository}` | FlowMat `modules/crm`에서 옮긴 API·서비스·엔티티. HTTP 계약은 FlowMat과 같다 |
-| `src/main/java/org/myweb/flowmat/crm/flowmat` | FlowMat에 묻는 인터페이스(`ProjectAccess`, `PartnerQuery`, `SalesOrderQuery`)와 HTTP 구현(`http/`) |
+| `src/main/java/org/myweb/flowmat/crm/flowmat` | FlowMat에 묻는 인터페이스(`ProjectAccess`, `PartnerQuery`, `ItemQuery`, `SalesOrderQuery`)와 HTTP 구현(`http/`) |
 | `src/main/java/org/myweb/flowmat/crm/migration` | FlowMat DB → 이 DB 데이터 이전 도구([절차](docs/migration.md)) |
-| `src/main/resources/db/migration/V1__crm.sql` | `crm_contact`, `opportunity`, `crm_activity`의 현재 모양 |
+| `src/main/resources/db/migration` | `V1`은 `crm_contact`, `opportunity`, `crm_activity`. `V2`는 기회의 확률과 품목 줄(`opportunity_line`), 쪽 색인 |
 
-FlowMat의 사용자·프로젝트·거래처·수주는 FlowMat에 있다. 여기서는 id만 갖고, 누가 무엇을 할 수 있는지와 이름·상태는 FlowMat의 공개 API에 호출자의 토큰으로 묻는다.
+FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있다. 여기서는 id만 갖고, 누가 무엇을 할 수 있는지와 이름·상태는 FlowMat의 공개 API에 호출자의 토큰으로 묻는다.
 
 ## API
 
@@ -26,7 +26,9 @@ FlowMat의 사용자·프로젝트·거래처·수주는 FlowMat에 있다. 여�
 | GET·POST | `/crm-activities` (`projectId`, `partnerId`, `opportunityId`) |
 | POST | `/crm-activities/{activityId}/done` |
 | GET | `/crm-follow-ups` (`projectId`) |
-| GET·POST | `/opportunities` (`projectId`, `stage`) |
+| GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
+| GET | `/opportunities/search` (`projectId`, `stage`, `q`, `limit`, `cursor`) |
+| GET | `/opportunities/totals` (`projectId`, `q`) |
 | GET·PUT | `/opportunities/{opportunityId}` |
 | POST | `/opportunities/{opportunityId}/quote` |
 
@@ -45,15 +47,17 @@ FLOWMAT_API_BASE_URL=http://localhost:8080 ./gradlew bootRun
 
 ```bash
 ./gradlew test jacocoTestCoverageVerification   # Docker 필요(Testcontainers). 줄 45%·분기 30% 이상
+./gradlew test -Ptest.forks=4                   # 시험 JVM 넷을 나란히
 ./gradlew build -x test
 ```
 
-CI는 `.github/workflows/backend.yml`이다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
+CI는 `.github/workflows/backend.yml`과 작성자 표기를 보는 `commit-attribution.yml`이다. 일하는 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
 
 ## 테스트
 
 | 테스트 | 보는 것 |
 |---|---|
 | `CrmIntegrationTest` | FlowMat의 CRM 시나리오 그대로, FlowMat을 `FakeFlowMat`으로 바꿔서 |
+| `OpportunitySearchIntegrationTest` | 기회를 쪽으로 찾기와 단계 합계를 모두 받은 목록과 대조 |
 | `HttpAdaptersTest` | FlowMat처럼 답하는 HTTP 서버에 대한 어댑터의 토큰 전달·거절·실패 |
 | `MigrationRehearsalTest` | 버리는 Postgres 둘로 스키마 비교, 복사·대조·멱등, 되돌리기 |

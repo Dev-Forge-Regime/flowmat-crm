@@ -11,7 +11,7 @@ import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
 import org.springframework.stereotype.Component;
 
-/** Partners from FlowMat's {@code GET /partners/{id}} and {@code GET /partners?projectId=}. */
+/** Partners from FlowMat's {@code GET /partners/{id}} and {@code GET /partners?projectId=&includeInactive=true}. */
 @Component
 @RequiredArgsConstructor
 public class HttpPartnerQuery implements PartnerQuery {
@@ -38,7 +38,7 @@ public class HttpPartnerQuery implements PartnerQuery {
             return partners.stream().map(PartnerView.class::cast).toList();
         }
         List<PartnerView> partners = new ArrayList<>();
-        for (JsonNode one : flowMat.get("/partners?projectId={projectId}", projectId)) {
+        for (JsonNode one : flowMat.get("/partners?projectId={projectId}&includeInactive=true", projectId)) {
             partners.add(view(one));
         }
         CallerToken.remember(key, List.copyOf(partners));

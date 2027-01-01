@@ -34,11 +34,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * A rehearsal of moving the CRM's rows out of FlowMat (docs/migration.md), on two throwaway databases: one built from FlowMat's
- * own V152 as the source, one built by this repository's Flyway migrations as the target. Never FlowMat's real databases.
+ * own migrations of the CRM tables as the source, one built by this repository's Flyway migrations as the target. Never FlowMat's real databases.
  */
 class MigrationRehearsalTest {
     private static final PostgreSQLContainer FLOWMAT = new PostgreSQLContainer("postgres:16-alpine");
     private static final PostgreSQLContainer CRM = new PostgreSQLContainer("postgres:16-alpine");
+    private static final List<String> TABLES = List.of("crm_contact", "opportunity", "opportunity_line", "crm_activity");
     private static final OffsetDateTime T0 = OffsetDateTime.of(2026, 11, 30, 9, 15, 30, 123_456_000, ZoneOffset.ofHours(9));
 
     @BeforeAll
@@ -47,7 +48,11 @@ class MigrationRehearsalTest {
         CRM.start();
         try (Connection source = connect(FLOWMAT); Statement statement = source.createStatement()) {
             statement.execute("create table project (project_id varchar(50) primary key, project_name varchar(100) not null)");
-            statement.execute(fixture("V152__crm.sql"));
+            // V190 also indexes the runs.
+            statement.execute("create table production_run (production_run_id varchar(50), workflow_id varchar(50), created_at timestamptz)");
+            for (String migration : List.of("V152__crm.sql", "V169__opportunity_lines.sql", "V190__run_deal_page_indexes.sql")) {
+                statement.execute(fixture(migration));
+            }
         }
         Flyway.configure().dataSource(CRM.getJdbcUrl(), CRM.getUsername(), CRM.getPassword()).locations("classpath:db/migration")
             .load().migrate();
@@ -63,7 +68,7 @@ class MigrationRehearsalTest {
     void seed() throws SQLException {
         for (PostgreSQLContainer db : List.of(CRM, FLOWMAT)) {
             try (Connection connection = connect(db); Statement statement = connection.createStatement()) {
-                statement.execute("delete from crm_activity; delete from opportunity; delete from crm_contact");
+                statement.execute("delete from crm_activity; delete from opportunity_line; delete from opportunity; delete from crm_contact");
                 if (db == FLOWMAT) {
                     statement.execute("delete from project");
                 }
@@ -84,11 +89,15 @@ class MigrationRehearsalTest {
             for (int i = 0; i < 120; i++) {
                 String stage = stages[i % stages.length];
                 String project = i % 2 == 0 ? "prj-a" : "prj-b";
-                insert(source, "insert into opportunity values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", "o-" + i, project,
+                insert(source, "insert into opportunity values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", "o-" + i, project,
                     String.format("OPP-%04d", i + 1), "partner-" + (i % 40), "기회 " + i, stage,
                     i % 5 == 1 ? null : new BigDecimal(1_000_000L + i * 12_345L), i % 3 == 0 ? null : LocalDate.of(2027, 1 + i % 12, 1 + i % 28),
                     "user-1", "lost".equals(stage) ? "가격" : null, i % 4 == 2 ? "so-" + i : null, null, (long) (i % 3), "user-1",
-                    T0.plusHours(i), null, null);
+                    T0.plusHours(i), null, null, i % 4 == 0 ? null : i % 101);
+                for (int line = 1; line <= i % 6; line++) {
+                    insert(source, "insert into opportunity_line values (?,?,?,?,?,?)", "l-" + i + "-" + line, "o-" + i, line, "item-" + line,
+                        new BigDecimal("2.5"), new BigDecimal("1000.1234"));
+                }
             }
             String[] kinds = {"call", "meeting", "email", "visit", "note"};
             for (int i = 0; i < 900; i++) {
@@ -104,14 +113,15 @@ class MigrationRehearsalTest {
 
     @Test
     void theTargetSchemaIsFlowMatsLessItsForeignKeyToProject() throws SQLException {
-        for (String table : List.of("crm_contact", "opportunity", "crm_activity")) {
+        for (String table : TABLES) {
             assertEquals(columns(FLOWMAT, table), columns(CRM, table), table);
             assertEquals(checks(FLOWMAT, table), checks(CRM, table), table);
             assertEquals(indexes(FLOWMAT, table), indexes(CRM, table), table);
         }
         assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "crm_activity -> project",
-            "crm_contact -> project", "opportunity -> project"), foreignKeys(FLOWMAT));
-        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity"), foreignKeys(CRM));
+            "crm_contact -> project", "opportunity -> project", "opportunity_line -> opportunity"), foreignKeys(FLOWMAT));
+        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "opportunity_line -> opportunity"),
+            foreignKeys(CRM));
     }
 
     @Test
@@ -121,7 +131,7 @@ class MigrationRehearsalTest {
         assertFalse(before.agrees());
 
         Report copied = run(Mode.COPY);
-        assertEquals(Map.of("crm_contact", 700, "opportunity", 120, "crm_activity", 900), copied.written());
+        assertEquals(Map.of("crm_contact", 700, "opportunity", 120, "opportunity_line", 300, "crm_activity", 900), copied.written());
         assertTrue(copied.agrees(), copied.checks().toString());
         assertEquals(checksum(FLOWMAT), checksum(CRM));
         assertEquals(sourceBefore, checksum(FLOWMAT));
@@ -129,7 +139,7 @@ class MigrationRehearsalTest {
             && check.source().equals(check.target()) && !check.source().equals("0")));
 
         Report again = run(Mode.COPY);
-        assertEquals(Map.of("crm_contact", 0, "opportunity", 0, "crm_activity", 0), again.written());
+        assertEquals(Map.of("crm_contact", 0, "opportunity", 0, "opportunity_line", 0, "crm_activity", 0), again.written());
         assertTrue(again.agrees());
 
         // FlowMat keeps serving until cutover: what changes there meanwhile is carried by the next run.
@@ -138,8 +148,14 @@ class MigrationRehearsalTest {
             statement.execute("update opportunity set stage = 'won', version = version + 1 where opportunity_id = 'o-0'");
             statement.execute("insert into crm_contact values ('c-new','prj-a','partner-1','새 담당자',null,null,null,null,true,0,'user-1',now(),null,null)");
         }
+        // FlowMat writes an opportunity's lines anew under new ids: here three lines become two, and another's are taken off.
+        try (Connection source = connect(FLOWMAT); Statement statement = source.createStatement()) {
+            statement.execute("delete from opportunity_line where opportunity_id in ('o-3', 'o-5')");
+            statement.execute("insert into opportunity_line values ('l-new-1','o-3',1,'item-9',1,1), ('l-new-2','o-3',2,'item-1',3,0)");
+        }
         Report caughtUp = run(Mode.COPY);
-        assertEquals(Map.of("crm_contact", 1, "opportunity", 1, "crm_activity", 1), caughtUp.written());
+        assertEquals(Map.of("crm_contact", 1, "opportunity", 1, "opportunity_line", 2, "crm_activity", 1), caughtUp.written());
+        assertEquals(Map.of("opportunity_line", 8), caughtUp.removed());
         assertTrue(caughtUp.agrees());
     }
 
@@ -149,7 +165,13 @@ class MigrationRehearsalTest {
         try (Connection target = connect(CRM); Statement statement = target.createStatement()) {
             statement.execute("insert into crm_activity values ('a-after','prj-a','partner-1',null,null,'call','2026-12-06','After cutover',"
                 + "null,null,null,'user-1',now())");
+            statement.execute("insert into opportunity (opportunity_id, project_id, opportunity_number, partner_id, title, stage, version, "
+                + "created_by, created_at) values ('o-after','prj-a','OPP-9999','partner-1','After cutover','lead',0,'user-1',now())");
+            statement.execute("insert into opportunity_line values ('l-after','o-after',1,'item-1',1,1)");
         }
+        // Copying from FlowMat again does not take what only the target has, a new opportunity's lines included.
+        assertEquals(Map.of("opportunity_line", 0), run(Mode.COPY).removed());
+        assertEquals(1, run(Mode.VERIFY).onlyInTarget().get("opportunity_line"));
         Report verified = run(Mode.VERIFY);
         assertFalse(verified.agrees());
         assertEquals(1L, verified.onlyInTarget().get("crm_activity"));
@@ -161,9 +183,10 @@ class MigrationRehearsalTest {
         // Copy back to FlowMat (the same tool, the other way), then roll the target back.
         Report back = CrmDataMigration.run(options(Mode.COPY, CRM, FLOWMAT, false), quiet());
         assertEquals(1, back.written().get("crm_activity"));
+        assertEquals(1, back.written().get("opportunity_line"));
         assertTrue(back.agrees());
         run(Mode.ROLLBACK);
-        for (String table : List.of("crm_contact", "opportunity", "crm_activity")) {
+        for (String table : TABLES) {
             assertEquals(0, count(CRM, table), table);
         }
         assertEquals(901, count(FLOWMAT, "crm_activity"));
@@ -189,7 +212,7 @@ class MigrationRehearsalTest {
         }
         try {
             assertThrows(SQLException.class, () -> run(Mode.COPY));
-            for (String table : List.of("crm_contact", "opportunity", "crm_activity")) {
+            for (String table : TABLES) {
                 assertEquals(0, count(CRM, table), table);
             }
         } finally {

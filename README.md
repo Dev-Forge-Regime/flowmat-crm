@@ -54,6 +54,14 @@ CRM_DB_URL=jdbc:postgresql://localhost:5440/flowmat_crm CRM_DB_USERNAME=flowmat_
 FLOWMAT_API_BASE_URL=http://localhost:8080/api ./gradlew bootRun
 ```
 
+### 설치
+
+서비스와 화면을 한 이미지로 짓는다. 자기 Postgres와 프록시까지 띄우는 예시는 [`deploy/`](deploy/compose.example.yaml), 설치·올리기·백업과 복원·멈췄을 때 볼 것은 [docs/install.md](docs/install.md)에 있다. 이 저장소는 아무 데도 배포하지 않는다.
+
+```bash
+docker build -t flowmat-crm:local . && scripts/try-install.sh   # 버리는 컨테이너로 설치·백업·복원을 해 본다
+```
+
 ### ERP 없이(단독 모드)
 
 `CRM_MASTER=local`로 띄우면 거래처 대신 이 서비스의 최소 고객 기록(이름, 사업자번호, 연락처)을 쓴다. 품목과 견적은 없다. 로그인과 프로젝트는 여전히 FlowMat에 묻는다. 쓰기 시작한 DB에서 값을 바꾸면 서비스가 뜨지 않는다([ADR-003](docs/adr/ADR-003-standalone.md)).
@@ -86,7 +94,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 npm run test:e2e
 ```
 
-CI는 `.github/workflows/backend.yml`, `web.yml`과 작성자 표기를 보는 `commit-attribution.yml`이다. 일하는 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
+CI는 `.github/workflows/backend.yml`, `web.yml`, 이미지를 짓고 설치를 해 보는 `image.yml`(어디에도 올리지 않는다), 작성자 표기를 보는 `commit-attribution.yml`이다. 일하는 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
 
 ## 테스트
 

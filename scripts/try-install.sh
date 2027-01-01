@@ -50,7 +50,12 @@ docker volume rm "${project}_crm-data" >/dev/null
 $COMPOSE up -d --wait --no-build
 check "a new database is empty" "" "$(deals)"
 if deploy/restore.sh "$work/crm.dump" 2>/dev/null; then fail "a restore must be confirmed"; fi
-if head -c 2000 "$work/crm.dump" >"$work/cut.dump" && deploy/restore.sh "$work/cut.dump" --replace-everything 2>/dev/null; then fail "a cut back-up must be refused"; fi
+# Cut in its data, where its list of contents is still whole.
+head -c -20 "$work/crm.dump" >"$work/cut.dump"
+$COMPOSE exec -T crm-db pg_restore --list <"$work/cut.dump" >/dev/null || fail "the cut back-up should still list its contents"
+add kept
+if deploy/restore.sh "$work/cut.dump" --replace-everything 2>/dev/null; then fail "a cut back-up must be refused"; fi
+check "a cut back-up changes nothing" kept "$(deals)"
 deploy/restore.sh "$work/crm.dump" --replace-everything
 check "the deal from before the back-up is back" before "$(deals)"
 add again

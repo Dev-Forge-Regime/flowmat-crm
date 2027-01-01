@@ -10,6 +10,6 @@ trap 'rm -f "$file.part"' EXIT
 # shellcheck disable=SC2086 # The command is several words.
 $compose exec -T crm-db pg_dump -h 127.0.0.1 -U crm -Fc crm >"$file.part"
 # shellcheck disable=SC2086
-$compose exec -T crm-db pg_restore --list <"$file.part" | grep -q 'TABLE DATA public opportunity ' || { echo "The back-up cannot be read back." >&2; exit 1; }
+$compose exec -T crm-db pg_restore -f /dev/null <"$file.part" || { echo "The back-up cannot be read back." >&2; exit 1; }
 mv "$file.part" "$file"
 echo "Wrote $file ($(wc -c <"$file") bytes)."

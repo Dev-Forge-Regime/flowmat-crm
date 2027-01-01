@@ -26,7 +26,7 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET·POST | `/crm-contacts` (`projectId`, `partnerId`) |
 | PUT | `/crm-contacts/{contactId}` |
 | GET·POST | `/crm-activities` (`projectId`, `partnerId`, `opportunityId`) |
-| POST | `/crm-activities/{activityId}/done` |
+| POST | `/crm-activities/{activityId}/done` (`followUp`), `/crm-activities/{activityId}/reschedule` |
 | GET | `/crm-follow-ups` (`projectId`) |
 | GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
 | GET | `/opportunities/search` (`projectId`, `stage`, `q`, `limit`, `cursor`) |

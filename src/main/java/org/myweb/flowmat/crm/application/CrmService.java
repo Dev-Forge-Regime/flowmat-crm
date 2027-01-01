@@ -22,6 +22,7 @@ import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityLineRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
+import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityLineResponse;
@@ -183,6 +184,12 @@ public class CrmService {
         String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
+        CrmActivity made = activity(project, partner, request, request.opportunityId(), user.requireId());
+        return activityResponses(project, List.of(activities.saveAndFlush(made))).get(0);
+    }
+
+    /** The activity the request asks for, checked but not saved. */
+    private CrmActivity activity(String project, PartnerView partner, CrmActivityRequest request, String opportunityId, String userId) {
         String kind = request.kind() == null ? null : request.kind().trim().toLowerCase(Locale.ROOT);
         if (kind == null || !KINDS.contains(kind)) {
             throw Fields.bad("kind is call, meeting, email, visit or note.");
@@ -204,8 +211,8 @@ public class CrmService {
                 throw Fields.bad("Choose a contact at " + partner.partnerName() + ".");
             }
         }
-        if (!Fields.blank(request.opportunityId())) {
-            Opportunity opportunity = opportunities.findById(request.opportunityId().trim()).orElse(null);
+        if (!Fields.blank(opportunityId)) {
+            Opportunity opportunity = opportunities.findById(opportunityId.trim()).orElse(null);
             if (opportunity == null || !opportunity.getProjectId().equals(project) || !opportunity.getPartnerId().equals(partner.partnerId())) {
                 throw Fields.bad("Choose an opportunity with " + partner.partnerName() + ".");
             }
@@ -215,29 +222,67 @@ public class CrmService {
         activity.setProjectId(project);
         activity.setPartnerId(partner.partnerId());
         activity.setContactId(Fields.blank(request.contactId()) ? null : request.contactId().trim());
-        activity.setOpportunityId(Fields.blank(request.opportunityId()) ? null : request.opportunityId().trim());
+        activity.setOpportunityId(Fields.blank(opportunityId) ? null : opportunityId.trim());
         activity.setKind(kind);
         activity.setHappenedOn(request.happenedOn());
         activity.setSummary(summary);
         activity.setNextStep(nextStep);
         activity.setNextStepOn(request.nextStepOn());
-        activity.setCreatedBy(user.requireId());
+        activity.setCreatedBy(userId);
         activity.setCreatedAt(now());
-        return activityResponses(project, List.of(activities.saveAndFlush(activity))).get(0);
+        return activity;
     }
 
-    /** Marks an activity's next step done; again, it stays as it is. */
-    public CrmActivityResponse done(String activityId) {
+    /**
+     * Marks an activity's next step done; again, it stays as it is. With a follow-up, what came of it is logged with the same partner
+     * and opportunity, both or neither; sent again, that is refused, so nothing is logged twice.
+     */
+    public CrmActivityResponse done(String activityId, CrmActivityRequest followUp) {
+        CrmActivity opened = openedStep(activityId);
+        String project = opened.getProjectId();
+        CrmActivity next = followUp == null ? null
+            : activity(project, partner(project, opened.getPartnerId()), followUp, opened.getOpportunityId(), user.requireId());
+        CrmActivity saved = transaction.execute(status -> {
+            CrmActivity activity = activities.findForUpdate(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+            if (activity.getNextStepDoneAt() == null) {
+                activity.setNextStepDoneAt(now());
+                activities.saveAndFlush(activity);
+            } else if (next != null) {
+                throw conflict("This next step is done already.");
+            }
+            if (next != null) {
+                activities.saveAndFlush(next);
+            }
+            return activity;
+        });
+        return activityResponses(project, List.of(saved)).get(0);
+    }
+
+    /** Moves a next step not done yet to another day, or to none. */
+    public CrmActivityResponse reschedule(String activityId, StepDateRequest request) {
+        String project = openedStep(activityId).getProjectId();
+        if (request == null) {
+            throw Fields.bad("Send the new date.");
+        }
+        CrmActivity saved = transaction.execute(status -> {
+            CrmActivity activity = activities.findForUpdate(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+            if (activity.getNextStepDoneAt() != null) {
+                throw conflict("This next step is done already.");
+            }
+            activity.setNextStepOn(request.nextStepOn());
+            return activities.saveAndFlush(activity);
+        });
+        return activityResponses(project, List.of(saved)).get(0);
+    }
+
+    /** An activity the signed-in user may change, with a next step. */
+    private CrmActivity openedStep(String activityId) {
         CrmActivity activity = activities.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         access.requireProjectWriteAccess(activity.getProjectId());
         if (activity.getNextStep() == null) {
             throw conflict("This activity has no next step.");
         }
-        if (activity.getNextStepDoneAt() == null) {
-            activity.setNextStepDoneAt(now());
-            activity = activities.saveAndFlush(activity);
-        }
-        return activityResponses(activity.getProjectId(), List.of(activity)).get(0);
+        return activity;
     }
 
     // Opportunities (decisions 4 and 5).

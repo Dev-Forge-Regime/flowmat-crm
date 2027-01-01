@@ -96,6 +96,9 @@ export type ContactInput = Pick<Contact, 'partnerId' | 'contactName' | 'jobTitle
 
 export type ActivityInput = Pick<Activity, 'partnerId' | 'contactId' | 'opportunityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'nextStepOn'>
 
+/** What came of a finished step; its partner and deal are the step's. */
+export type FollowUp = Omit<ActivityInput, 'partnerId' | 'opportunityId'>
+
 /** `local`: no ERP, so customers are kept here and there are no items or quotes (docs/adr/ADR-003). */
 export interface Settings {
   master: 'erp' | 'local'

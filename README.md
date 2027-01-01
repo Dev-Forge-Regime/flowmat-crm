@@ -31,6 +31,8 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET | `/crm-follow-ups` (`projectId`) |
 | GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
 | GET | `/opportunities/search` (`projectId`, `stage`, `q`, `ownerId`, `limit`, `cursor`) |
+| GET | `/opportunities/list` (`projectId`, `stage`, `q`, `ownerId`, `closeFrom`, `closeTo`, `undated`, `sort`, `limit`, `page`) |
+| POST | `/opportunities/bulk` (`deals`, `change`, `ownerId`·`expectedCloseOn`): 모두 고치거나 하나도 고치지 않는다 |
 | GET | `/opportunities/forecast` (`projectId`, `ownerId`, `zone`) |
 | GET | `/opportunities/lost-reasons` (`projectId`, `ownerId`) |
 | GET | `/opportunities/totals` (`projectId`, `q`, `ownerId`) |

@@ -87,6 +87,19 @@ export interface Deal {
   version: number
 }
 
+/** A deal as a list shows it, without its items and quote. */
+export type DealRow = Pick<Deal, 'opportunityId' | 'opportunityNumber' | 'partnerId' | 'partnerName' | 'title' | 'stage' | 'expectedAmount' | 'probability'
+  | 'expectedCloseOn' | 'ownerId' | 'lastActivityOn' | 'version'>
+
+/** Part of a list; count and amount are of all that match. */
+export interface DealRows {
+  items: DealRow[]
+  count: number
+  amount: number
+}
+
+export type BulkChange = { change: 'owner'; ownerId: string } | { change: 'closeOn'; expectedCloseOn: string | null }
+
 export interface StageTotals {
   stage: Stage
   count: number

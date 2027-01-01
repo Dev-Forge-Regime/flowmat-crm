@@ -163,6 +163,44 @@ class OpportunitySearchIntegrationTest extends IntegrationTestSupport {
         assertThat(status(request("/crm-search", "projectId", project, "q", "bread"), "outsider")).isEqualTo(403);
     }
 
+    @Test
+    void theListIsFilteredSortedAndAddedUp() throws Exception {
+        run("update opportunity set expected_close_on = date '2027-01-01' + split_part(opportunity_id, '-d', 2)::int % 60 where project_id = '{p}' and "
+            + "split_part(opportunity_id, '-d', 2)::int % 4 <> 0");
+        List<JsonNode> all = rows("/opportunities", "projectId", project);
+        JsonNode whole = data("/opportunities/list", "projectId", project, "limit", "5000", "sort", "expectedCloseOn");
+        assertThat(ids(whole, "items", "opportunityId")).containsExactlyInAnyOrderElementsOf(all.stream().map(one -> one.path("opportunityId").asText()).toList());
+        assertThat(whole.path("count").asInt()).isEqualTo(ROWS);
+        assertThat(whole.path("amount").decimalValue()).isEqualByComparingTo(sum(all, "expectedAmount"));
+        List<String> days = ids(whole, "items", "expectedCloseOn");
+        List<String> dated = days.stream().filter(one -> !one.equals("null")).toList();
+        assertThat(dated).isSorted().hasSize(ROWS - ROWS / 4);
+        // Those without a date come last, either way round.
+        assertThat(days.subList(dated.size(), ROWS)).containsOnly("null");
+        List<String> back = ids(data("/opportunities/list", "projectId", project, "limit", "5000", "sort", "-expectedCloseOn"), "items", "expectedCloseOn");
+        assertThat(back.subList(0, dated.size())).isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(back.get(ROWS - 1)).isEqualTo("null");
+
+        // The pages are the whole list cut up.
+        List<String> walked = new ArrayList<>();
+        for (int page = 0; page < 5; page++) {
+            walked.addAll(ids(data("/opportunities/list", "projectId", project, "sort", "expectedCloseOn", "page", "" + page), "items", "opportunityId"));
+        }
+        assertThat(walked).containsExactlyElementsOf(ids(whole, "items", "opportunityId"));
+
+        JsonNode january = data("/opportunities/list", "projectId", project, "stage", "open", "closeFrom", "2027-01-10", "closeTo", "2027-01-12", "q", "bakery 1%");
+        List<String> expected = all.stream().filter(one -> !CLOSED.contains(one.path("stage").asText()) && one.path("partnerName").asText().equals("Bakery 1%")
+            && List.of("2027-01-10", "2027-01-11", "2027-01-12").contains(one.path("expectedCloseOn").asText())).map(one -> one.path("opportunityId").asText()).toList();
+        assertThat(ids(january, "items", "opportunityId")).isNotEmpty().containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(data("/opportunities/list", "projectId", project, "undated", "true", "stage", "won").path("items")).isNotEmpty()
+            .allMatch(one -> one.path("expectedCloseOn").isNull() && one.path("stage").asText().equals("won"));
+
+        for (String[] bad : new String[][] {{"sort", "note"}, {"limit", "5001"}, {"page", "-1"}, {"stage", "maybe"}, {"closeFrom", "soon"}}) {
+            assertThat(status(request("/opportunities/list", "projectId", project, bad[0], bad[1]), OWNER)).as(bad[0]).isEqualTo(400);
+        }
+        assertThat(status(request("/opportunities/list", "projectId", project), "outsider")).isEqualTo(403);
+    }
+
     private static List<String> ids(JsonNode found, String kind, String id) {
         return StreamSupport.stream(found.path(kind).spliterator(), false).map(one -> one.path(id).asText()).toList();
     }

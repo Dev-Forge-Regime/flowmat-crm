@@ -1,9 +1,9 @@
 import { useRef } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, BulkChange, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -80,6 +80,34 @@ export function useTotals(projectId: string, ownerId: string | null) {
     queryKey: ['crm', projectId, 'totals', ownerId],
     queryFn: () => call<StageTotals[]>('GET', withQuery('/opportunities/totals', { projectId, ownerId })),
   })
+}
+
+export type DealFilter = Partial<Record<'stage' | 'q' | 'ownerId' | 'closeFrom' | 'closeTo' | 'undated' | 'sort', string>>
+
+const listPath = (projectId: string, filter: DealFilter, limit: number, page: number) =>
+  withQuery('/opportunities/list', { projectId, ...filter, limit: String(limit), page: String(page) })
+
+export const LIST_PAGE = 50
+
+export function useDealList(projectId: string, filter: DealFilter, page: number) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'list', filter, page], placeholderData: keepPreviousData,
+    queryFn: () => call<DealRows>('GET', listPath(projectId, filter, LIST_PAGE, page)),
+  })
+}
+
+/** The most deals one export holds, as the service allows. */
+export const EXPORT_LIMIT = 5000
+
+/** All that match, for a file: only what the lists show this person. */
+export function useExportDeals(projectId: string) {
+  return useMutation({ mutationFn: (filter: DealFilter) => call<DealRows>('GET', listPath(projectId, filter, EXPORT_LIMIT, 0)) })
+}
+
+/** One change to many deals from the versions they were read at; all of them or none. Gives how many it changed. */
+export function useChangeDeals(projectId: string) {
+  return useCrmMutation(projectId, ({ deals, change }: { deals: DealRow[]; change: BulkChange }) => call<number>('POST', '/opportunities/bulk',
+    { projectId, deals: deals.map((one) => ({ opportunityId: one.opportunityId, expectedVersion: one.version })), ...change }))
 }
 
 export function useDeal(projectId: string, dealId: string) {

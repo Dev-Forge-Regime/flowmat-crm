@@ -8,12 +8,14 @@ import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.myweb.flowmat.crm.api.dto.response.OpportunityListResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
 import org.myweb.flowmat.crm.domain.entity.Opportunity;
@@ -21,9 +23,11 @@ import org.myweb.flowmat.crm.repository.OpportunityRepository;
 import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.paging.KeysetCursor;
 import org.myweb.flowmat.crm.global.paging.ListPredicates;
 import org.myweb.flowmat.crm.global.StorableText;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -36,6 +40,9 @@ public class OpportunitySearchService {
 
     /** More partner ids than this are not sent in one statement; the text says too little then. */
     private static final int MAX_PARTNERS = 10_000;
+    private static final List<String> SORTS = List.of("createdAt", "expectedCloseOn", "expectedAmount", "title");
+    /** An export is one such part. */
+    private static final int MAX_LIST = 5000;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("opportunityId"));
 
     private final OpportunityRepository opportunities;
@@ -69,6 +76,65 @@ public class OpportunitySearchService {
             opportunities.findBy(spec, found -> found.sortBy(NEWEST_FIRST).limit(size + 1).all()),
             size, one -> new KeysetCursor(one.getCreatedAt(), one.getOpportunityId()));
         return new OpportunityPageResponse(crm.responses(project, page.rows()), page.nextCursor());
+    }
+
+    /**
+     * Part of the deals that match, in the order asked for, with how many there are and what they come to.
+     *
+     * @param stage    one stage, {@code open} for those neither won nor lost, or null for every one
+     * @param closeFrom with {@code closeTo}, both days included, either may be null; a deal with no expected close is in neither
+     * @param undated  only those with no expected close
+     * @param sort     a field of {@link #SORTS}, with a minus before it for the other way round; those without a value always come last
+     */
+    public OpportunityListResponse list(String projectId, String stage, String text, String ownerId, LocalDate closeFrom, LocalDate closeTo,
+                                        boolean undated, String sort, Integer limit, Integer page) {
+        String project = readable(projectId);
+        String wanted = trimToNull(stage);
+        if (wanted != null && !wanted.equals("open") && !CrmService.STAGES.contains(wanted)) {
+            throw Fields.bad("stage is open or one of " + String.join(", ", CrmService.STAGES) + ".");
+        }
+        int size = limit == null ? 50 : limit;
+        int at = page == null ? 0 : page;
+        if (size < 1 || size > MAX_LIST || at < 0 || at > 100_000) {
+            throw Fields.bad("limit is 1 to " + MAX_LIST + ", and page is 0 or more.");
+        }
+        String by = trimToNull(sort) == null ? "-createdAt" : sort.trim();
+        String field = by.startsWith("-") ? by.substring(1) : by;
+        if (!SORTS.contains(field)) {
+            throw Fields.bad("sort is one of " + String.join(", ", SORTS) + ".");
+        }
+        Sort.Order first = (by.startsWith("-") ? Sort.Order.desc(field) : Sort.Order.asc(field)).nullsLast();
+        Specification<Opportunity> matching = matching(project, text, ownerId);
+        Specification<Opportunity> spec = (root, query, cb) -> {
+            List<Predicate> where = new ArrayList<>();
+            where.add(matching.toPredicate(root, query, cb));
+            if (wanted != null) {
+                where.add(wanted.equals("open") ? cb.not(root.get("stage").in(Opportunity.WON, Opportunity.LOST)) : cb.equal(root.get("stage"), wanted));
+            }
+            if (closeFrom != null) {
+                where.add(cb.greaterThanOrEqualTo(root.get("expectedCloseOn"), closeFrom));
+            }
+            if (closeTo != null) {
+                where.add(cb.lessThanOrEqualTo(root.get("expectedCloseOn"), closeTo));
+            }
+            if (undated) {
+                where.add(cb.isNull(root.get("expectedCloseOn")));
+            }
+            return cb.and(where.toArray(Predicate[]::new));
+        };
+        CriteriaBuilder cb = entities.getCriteriaBuilder();
+        CriteriaQuery<Tuple> sums = cb.createTupleQuery();
+        Root<Opportunity> root = sums.from(Opportunity.class);
+        sums.select(cb.tuple(cb.count(root), cb.sum(root.<BigDecimal>get("expectedAmount")))).where(spec.toPredicate(root, sums, cb));
+        Tuple sum = entities.createQuery(sums).getSingleResult();
+        List<Opportunity> found = opportunities.findBy(spec, query -> query.slice(PageRequest.of(at, size,
+            Sort.by(first, Sort.Order.desc("opportunityId"))))).getContent();
+        Map<String, String> names = crm.partnerNames(project);
+        Map<String, LocalDate> lastOn = crm.lastActivities(project, found.stream().map(Opportunity::getOpportunityId).toList());
+        return new OpportunityListResponse(found.stream().map(one -> new OpportunityListResponse.Row(one.getOpportunityId(), one.getOpportunityNumber(),
+            one.getPartnerId(), names.get(one.getPartnerId()), one.getTitle(), one.getStage(), one.getExpectedAmount(), one.getProbability(),
+            one.getExpectedCloseOn(), one.getOwnerId(), lastOn.get(one.getOpportunityId()), one.getVersion())).toList(),
+            sum.get(0, Long.class), orZero(sum.get(1, BigDecimal.class)));
     }
 
     /**

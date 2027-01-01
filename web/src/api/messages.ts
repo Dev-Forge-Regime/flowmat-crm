@@ -2,6 +2,7 @@
 const KNOWN: [RegExp, string][] = [
   [/^The (opportunity|contact|customer) changed since/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
   [/^This record was changed/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 확인하고 다시 하세요.'],
+  [/^Nothing was changed, as these changed since the list was read: (.+)/, '그사이 바뀐 기회가 있어 하나도 고치지 않았습니다: $1. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
   [/^This request was saved before/, '앞서 보낸 것이 이미 저장되어 있습니다. 목록에서 확인하고, 고친 내용을 새로 넣으려면 다시 누르세요.'],
   [/^Project write access/, '이 프로젝트를 고칠 권한이 없습니다. 보기만 할 수 있습니다.'],
   [/edition leaves out ERP/, '이 프로젝트는 영업 관리를 켜지 않았습니다. 프로젝트 소유자가 설정에서 켤 수 있습니다.'],

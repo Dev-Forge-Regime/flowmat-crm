@@ -13,9 +13,10 @@ import java.util.List;
  * @param lines           the items it is for (decision 8), at most 200; null keeps the lines it has, empty takes them all off
  * @param lostReason      required when the stage is lost
  * @param ownerId         who works on it, a member of the project; null keeps whom it has, and is the sender for a new one
+ * @param lostCategory    price, delivery, spec, competitor, customer or other, for a lost deal; null keeps the one it has
  * @param expectedVersion the version the form loaded; null for a new opportunity
  */
 public record OpportunityRequest(String projectId, String partnerId, String title, String stage, BigDecimal expectedAmount,
                                  Integer probability, LocalDate expectedCloseOn, String lostReason, String note,
-                                 List<OpportunityLineRequest> lines, String ownerId, Long expectedVersion) {
+                                 List<OpportunityLineRequest> lines, String ownerId, String lostCategory, Long expectedVersion) {
 }

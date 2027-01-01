@@ -40,6 +40,9 @@ public class Opportunity {
     private String ownerId;
     @Column(length = 500)
     private String lostReason;
+    /** price, delivery, spec, competitor, customer or other; null when not lost, or not said (V5). */
+    @Column(length = 20)
+    private String lostCategory;
     /** The quote it led to; null before one is linked. */
     private String salesOrderId;
     @Column(length = 500)

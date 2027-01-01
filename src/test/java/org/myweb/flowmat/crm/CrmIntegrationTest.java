@@ -276,6 +276,43 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, get("/opportunities/none/changes"), null, 404);
     }
 
+    /** A lost deal keeps the kind of reason until it is opened again, and the kinds are counted. */
+    @Test
+    void lostDealsAreCountedByTheirReason() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "lost-" + tag;
+        String partner = "bakery-x-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.partner(project, partner, "Bakery", true);
+        Map<String, Object> body = opportunity(project, partner, "Bread", "lost", "1000", null);
+        body.put("lostReason", "Too dear");
+        body.put("lostCategory", "weather");
+        call(OWNER, post("/opportunities"), body, 400);
+        body.put("lostCategory", "price");
+        JsonNode lost = call(OWNER, post("/opportunities"), body, 200);
+        assertEquals("price", lost.path("lostCategory").asText());
+        call(OWNER, post("/opportunities"), body, 200);
+        // Saved again by a client that does not know the kinds, it keeps its own; one lost by such a client has none.
+        String path = "/opportunities/" + lost.path("opportunityId").asText();
+        body.remove("lostCategory");
+        body.put("expectedVersion", 0L);
+        assertEquals("price", call(OWNER, put(path), body, 200).path("lostCategory").asText());
+        body.put("expectedAmount", 70);
+        call(OWNER, post("/opportunities"), body, 200);
+        JsonNode counted = call(OWNER, get("/opportunities/lost-reasons").param("projectId", project), null, 200);
+        assertEquals(2, counted.size());
+        assertEquals("price 2 2000", counted.get(0).path("category").asText() + " " + counted.get(0).path("count").asText() + " " + counted.get(0).path("amount").asText());
+        assertTrue(counted.get(1).path("category").isNull());
+        // A deal lost long ago is left out, and one opened again is not lost.
+        jdbc.update("update opportunity set created_at = now() - interval '2 years', updated_at = null where project_id = ? and lost_category is null", project);
+        call(OWNER, put(path), opportunity(project, partner, "Bread", "proposal", "1000", 1L), 200);
+        counted = call(OWNER, get("/opportunities/lost-reasons").param("projectId", project), null, 200);
+        assertEquals(1, counted.size());
+        assertEquals(1, counted.get(0).path("count").asInt());
+        assertTrue(call(OWNER, get(path), null, 200).path("lostCategory").isNull());
+        call("unrelated-user", get("/opportunities/lost-reasons").param("projectId", project), null, 403);
+    }
+
     /** Open deals count in the month they are to close, late and undated ones apart; won ones in the month they were won. */
     @Test
     void dealsAddUpByMonth() throws Exception {

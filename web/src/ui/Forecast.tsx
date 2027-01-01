@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
-import { useForecast, useOpenDeals } from '../api/queries'
+import { useForecast, useLostReasons, useOpenDeals } from '../api/queries'
 import type { Deal } from '../api/types'
+import { LOST_NAMES } from '../model/deal'
 import { day, dueText, month, won } from '../model/format'
 import { Failure, Loading } from './common'
 import { useMine } from './mine'
@@ -11,6 +12,7 @@ export function ForecastPage() {
   const mine = useMine()
   const forecast = useForecast(projectId, mine.ownerId)
   const deals = useOpenDeals(projectId)
+  const lost = useLostReasons(projectId, mine.ownerId)
   const open = (deals.data ?? []).filter((one) => !mine.ownerId || one.ownerId === mine.ownerId)
   const now = forecast.data?.today ?? ''
   const late = open.filter((one) => one.expectedCloseOn !== null && one.expectedCloseOn < now)
@@ -34,6 +36,12 @@ export function ForecastPage() {
       <DealList title="마감이 지난 기회" deals={late} projectId={projectId} hint={`위 표에서 뺐습니다. 합계 ${won(forecast.data.late.amount)}. 마감을 다시 정하거나 닫으세요.`} />
       <DealList title="마감을 정하지 않은 기회" deals={undated} projectId={projectId} hint={`위 표에서 뺐습니다. 합계 ${won(forecast.data.undated.amount)}.`} />
     </>}
+    {lost.isError && <Failure error={lost.error} retry={() => lost.refetch()} />}
+    {lost.data && lost.data.length > 0 && <section aria-label="놓친 까닭"><h2>놓친 까닭</h2><p className="hint">지난 열두 달 동안 실주로 옮긴 기회입니다.</p>
+      <table className="sums"><caption className="hidden">실주 사유마다의 건수와 금액</caption>
+        <thead><tr><th scope="col">사유</th><th scope="col">건수</th><th scope="col">예상 금액</th></tr></thead>
+        <tbody>{lost.data.map((one) => <tr key={one.category ?? ''}><th scope="row">{one.category ? LOST_NAMES[one.category] : '구분 없음'}</th>
+          <td data-name="건수">{one.count}건</td><td data-name="예상 금액">{won(one.amount)}</td></tr>)}</tbody></table></section>}
   </main>
 }
 

@@ -39,16 +39,18 @@ test('losing a deal asks why, and it can be given up', async ({ page, crm }) => 
   }
   await lose()
   await page.getByRole('button', { name: '실주로 옮기기' }).click()
-  await expect(page.getByRole('alert')).toHaveText('왜 놓쳤는지 적으세요.')
+  await expect(page.getByRole('alert')).toHaveText('왜 놓쳤는지 고르세요.')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('region', { name: '발굴' }).getByRole('link')).toBeVisible()
   await lose()
-  await page.getByLabel('실주 사유').fill('납기를 맞추지 못함')
+  await page.getByRole('radio', { name: '납기' }).check()
+  await page.getByLabel('자세히').fill('2주 안에 못 맞춤')
+  await sound(page)
   await page.getByRole('button', { name: '실주로 옮기기' }).click()
   await expect(page.getByRole('status')).toContainText('실주 단계로 옮겼습니다')
   await page.getByRole('button', { name: /^실주/ }).or(page.getByRole('region', { name: '실주' })).first().click()
-  await expect(page.getByRole('region', { name: '실주' }).getByText('납기를 맞추지 못함')).toBeVisible()
+  await expect(page.getByRole('region', { name: '실주' }).getByText('납기: 2주 안에 못 맞춤')).toBeVisible()
 })
 
 test('a deal changed elsewhere is not written over', async ({ page, crm }) => {

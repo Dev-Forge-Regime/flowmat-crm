@@ -66,6 +66,7 @@ public class CrmService {
     public static final Set<String> KINDS = Set.of("call", "meeting", "email", "visit", "note");
     public static final List<String> STAGES = List.of(Opportunity.LEAD, Opportunity.QUALIFIED, Opportunity.PROPOSAL, Opportunity.WON,
         Opportunity.LOST);
+    public static final Set<String> LOST_CATEGORIES = Set.of("price", "delivery", "spec", "competitor", "customer", "other");
     private static final String KEY = "opportunity|";
     private static final int MAX_LINES = 200;
     private static final int SCALE = 4;
@@ -507,6 +508,10 @@ public class CrmService {
         if (Opportunity.LOST.equals(stage) && lostReason == null) {
             throw Fields.bad("Say why the opportunity was lost.");
         }
+        String category = Fields.blank(request.lostCategory()) ? opportunity.getLostCategory() : request.lostCategory().trim().toLowerCase(Locale.ROOT);
+        if (category != null && !LOST_CATEGORIES.contains(category)) {
+            throw Fields.bad("lostCategory is price, delivery, spec, competitor, customer or other.");
+        }
         BigDecimal amount = request.expectedAmount();
         if (amount != null && (amount.signum() < 0 || amount.setScale(0, RoundingMode.DOWN).compareTo(amount) != 0
             || amount.compareTo(new BigDecimal("999999999999999")) > 0)) {
@@ -530,6 +535,7 @@ public class CrmService {
         opportunity.setTitle(title);
         opportunity.setStage(stage);
         opportunity.setLostReason(Opportunity.LOST.equals(stage) ? lostReason : null);
+        opportunity.setLostCategory(Opportunity.LOST.equals(stage) ? category : null);
         opportunity.setExpectedAmount(amount == null ? null : amount.setScale(0, RoundingMode.DOWN));
         opportunity.setProbability(probability);
         opportunity.setExpectedCloseOn(request.expectedCloseOn());
@@ -657,7 +663,7 @@ public class CrmService {
             names.get(one.getPartnerId()), one.getTitle(), one.getStage(), one.getExpectedAmount(), one.getProbability(),
             weighted(one), one.getExpectedCloseOn(), one.getOwnerId(), one.getLostReason(), one.getNote(), one.getSalesOrderId(),
             order == null ? null : order.orderNumber(), order == null ? null : order.status(),
-            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
+            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getLostCategory(), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
             one.getUpdatedAt());
     }
 

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useChangeDeal, useClosedDeals, useFollowUps, useNameOf, useOpenDeals, useTotals } from '../api/queries'
 import type { Activity, Deal, Stage } from '../api/types'
-import { attention, isOpen, nextSteps, openTotals, ORDER_NAMES, quietDays, STAGE_NAMES, STAGES } from '../model/deal'
+import { attention, isOpen, lostText, nextSteps, openTotals, ORDER_NAMES, quietDays, STAGE_NAMES, STAGES } from '../model/deal'
 import { day, due, dueText, won } from '../model/format'
 import { Failure, Loading, messageOf } from './common'
-import { LostDialog } from './LostDialog'
+import { LostDialog, type Lost } from './LostDialog'
 import { useMine } from './mine'
 import { NewDeal } from './NewDeal'
 
@@ -50,11 +50,11 @@ export function Board() {
     setLanded(null)
   }, [landed, change.isPending])
 
-  const move = (deal: Deal, stage: Stage, lostReason?: string) => {
+  const move = (deal: Deal, stage: Stage, lost?: Lost) => {
     if (stage === deal.stage || change.isPending) return
-    if (stage === 'lost' && !lostReason) return setLosing(deal)
+    if (stage === 'lost' && !lost) return setLosing(deal)
     setLosing(null)
-    change.mutate({ deal, change: { stage, lostReason: lostReason ?? null } }, {
+    change.mutate({ deal, change: { stage, lostReason: null, ...lost } }, {
       onSuccess: () => setNotice(`${deal.opportunityNumber} ${deal.title}: ${STAGE_NAMES[stage]} 단계로 옮겼습니다.`),
       onError: (error) => setNotice(`${deal.opportunityNumber} ${deal.title}: 옮기지 못했습니다. ${messageOf(error)}`),
       onSettled: () => setLanded(deal.opportunityId),
@@ -94,7 +94,7 @@ export function Board() {
         </section>
       })}</div></>}
     {adding && <NewDeal projectId={projectId} onClose={() => setAdding(false)} />}
-    {losing && <LostDialog deal={losing} onClose={() => setLosing(null)} onLost={(reason) => move(losing, 'lost', reason)} />}
+    {losing && <LostDialog deal={losing} onClose={() => setLosing(null)} onLost={(lost) => move(losing, 'lost', lost)} />}
   </main>
 }
 
@@ -128,7 +128,7 @@ function Card({ deal, projectId, step, stepsKnown, me, nameOf, waiting, onMove, 
     {deal.expectedCloseOn && isOpen(deal.stage) && <span className={due(deal.expectedCloseOn) === 'late' ? 'late' : 'hint'}>
       마감 {day(deal.expectedCloseOn)}{due(deal.expectedCloseOn) === 'late' ? ` · ${dueText(deal.expectedCloseOn)}` : ''}</span>}
     {deal.orderNumber && <span className="hint">{deal.orderNumber} {deal.orderStatus && ORDER_NAMES[deal.orderStatus]}</span>}
-    {deal.stage === 'lost' && deal.lostReason && <span className="hint">{deal.lostReason}</span>}
+    {deal.stage === 'lost' && <span className="hint">{lostText(deal)}</span>}
     {isOpen(deal.stage) && stepsKnown && (step
       ? <span className={`step ${due(step.nextStepOn)}`}>{dueText(step.nextStepOn)} · {step.nextStep}</span>
       : <span className="step none">다음 할 일 없음</span>)}

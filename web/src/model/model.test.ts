@@ -3,13 +3,13 @@ import { koreanMessage } from '../api/messages'
 import { withQuery } from '../api/http'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
-import { attention, changeText, dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
+import { attention, changeText, dealInput, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
 import { addDays, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
   expectedAmount: 1000, probability: 40, weightedAmount: 400, expectedCloseOn: null, ownerId: 'u', lostReason: null, note: null,
-  orderNumber: null, orderStatus: null, lines: [], lastActivityOn: null, createdAt: '2027-01-01T03:00:00Z', version: 3,
+  orderNumber: null, orderStatus: null, lostCategory: null, lines: [], lastActivityOn: null, createdAt: '2027-01-01T03:00:00Z', version: 3,
 }
 const line = { lineNo: 1, itemId: 'i1', itemCode: 'A', itemName: 'a', unitCode: 'EA', quantity: 2, unitPrice: 500, lineValue: 1000 }
 
@@ -62,6 +62,11 @@ it('tells what changed among what happened', () => {
   const past = pastOf([met('2027-01-05', '2027-01-05T02:00:00Z'), met('2027-01-06', '2027-01-04T01:00:00Z'), met('2027-01-01', '2027-01-09T01:00:00Z')],
     [change('stage', 'lead', 'won')])
   expect(past.map((one) => 'change' in one ? 'change' : one.activity.happenedOn)).toEqual(['2027-01-06', 'change', '2027-01-05', '2027-01-01'])
+})
+
+it('says why a deal was lost', () => {
+  expect([lostText({ lostCategory: 'price', lostReason: '5% 비쌈' }), lostText({ lostCategory: 'price', lostReason: '가격' }), lostText({ lostCategory: null, lostReason: '비쌈' }),
+    lostText({ lostCategory: null, lostReason: null })]).toEqual(['가격: 5% 비쌈', '가격', '비쌈', null])
 })
 
 it('says why a deal needs a look', () => {

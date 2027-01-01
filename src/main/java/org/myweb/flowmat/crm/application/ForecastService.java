@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -14,11 +15,12 @@ import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse.Month;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse.Open;
+import org.myweb.flowmat.crm.api.dto.response.LostReasonTotals;
 import org.myweb.flowmat.crm.global.Fields;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/** Open and won deals added up by month. */
+/** Open and won deals added up by month, and lost ones by what they were lost for. */
 @Service
 @RequiredArgsConstructor
 public class ForecastService {
@@ -44,6 +46,18 @@ public class ForecastService {
             where project_id = :project and stage = 'won' and (cast(:owner as varchar) is null or owner_id = :owner)) won
         where won_on >= :since and won_on < :until
         group by slot
+        """;
+
+    /** A deal lost before changes were kept (V4), or made as lost, counts on the day it was last saved. */
+    private static final String LOST = """
+        select lost_category, count(*) as deals, coalesce(sum(expected_amount), 0) as amount
+        from opportunity o
+        where project_id = :project and stage = 'lost' and (cast(:owner as varchar) is null or owner_id = :owner)
+            and coalesce((select max(c.changed_at) from opportunity_change c
+                where c.opportunity_id = o.opportunity_id and c.field = 'stage' and c.new_value = 'lost'), updated_at, created_at)
+                >= now() - interval '12 months'
+        group by lost_category
+        order by deals desc, amount desc, lost_category
         """;
 
     private final ProjectAccess access;
@@ -83,6 +97,15 @@ public class ForecastService {
             Month there = won.getOrDefault(month, new Month(month, Open.NONE, 0, BigDecimal.ZERO));
             return new Month(month, open.getOrDefault(month, Open.NONE), there.wonCount(), there.wonAmount());
         }).toList(), late, undated);
+    }
+
+    /** What the deals lost in the last twelve months were lost for, the most frequent first. */
+    public List<LostReasonTotals> lostReasons(String projectId, String ownerId) {
+        String project = Fields.required(projectId, "projectId");
+        String owner = Fields.text(ownerId, "ownerId", 50);
+        access.requireProjectReadAccess(project);
+        return jdbc.sql(LOST).param("project", project).param("owner", owner).query((row, at) ->
+            new LostReasonTotals(row.getString("lost_category"), row.getLong("deals"), row.getBigDecimal("amount"))).list();
     }
 
     private static ZoneId zone(String name) {

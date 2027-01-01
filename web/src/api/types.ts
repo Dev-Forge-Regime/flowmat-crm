@@ -1,6 +1,15 @@
 export type Stage = 'lead' | 'qualified' | 'proposal' | 'won' | 'lost'
 export type Kind = 'call' | 'meeting' | 'email' | 'visit' | 'note'
 
+export type LostCategory = 'price' | 'delivery' | 'spec' | 'competitor' | 'customer' | 'other'
+
+/** Deals lost in the last twelve months for one kind of reason; null for those with none said. */
+export interface LostReasonTotals {
+  category: LostCategory | null
+  count: number
+  amount: number
+}
+
 export interface Contact {
   contactId: string
   partnerId: string
@@ -71,6 +80,7 @@ export interface Deal {
   orderNumber: string | null
   orderStatus: 'quote' | 'confirmed' | 'closed' | 'cancelled' | null
   lines: DealLine[]
+  lostCategory: LostCategory | null
   /** The day of its latest activity; null when there is none. */
   lastActivityOn: string | null
   createdAt: string
@@ -113,6 +123,8 @@ export interface DealInput {
   lostReason: string | null
   note: string | null
   lines?: LineInput[]
+  /** Left out, the service keeps the one it has. */
+  lostCategory?: LostCategory
   /** Left out, the service keeps whom it has; a new deal is the sender's. */
   ownerId?: string
 }

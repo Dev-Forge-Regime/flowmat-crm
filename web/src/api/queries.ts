@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealInput, FollowUp, Item, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Item, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -64,6 +64,12 @@ export function useDeal(projectId: string, dealId: string) {
   return useQuery({
     // The linked quote changes in FlowMat, so coming back to this screen always reads it again.
     queryKey: ['crm', projectId, 'deal', dealId], refetchOnWindowFocus: 'always', queryFn: () => call<Deal>('GET', `/opportunities/${encodeURIComponent(dealId)}`),
+  })
+}
+
+export function useDealChanges(projectId: string, dealId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'changes', dealId], queryFn: () => call<DealChange[]>('GET', `/opportunities/${encodeURIComponent(dealId)}/changes`),
   })
 }
 

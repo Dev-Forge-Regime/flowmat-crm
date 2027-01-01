@@ -1,5 +1,5 @@
-import type { Activity, Deal, DealInput, DealLine, Kind, LineInput, Stage, StageTotals } from '../api/types'
-import { daysBetween, number, today } from './format'
+import type { Activity, Deal, DealChange, DealInput, DealLine, Kind, LineInput, Stage, StageTotals } from '../api/types'
+import { day, daysBetween, number, today, won } from './format'
 
 export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
 export const STAGE_NAMES: Record<Stage, string> = { lead: '발굴', qualified: '검토', proposal: '제안', won: '수주', lost: '실주' }
@@ -44,6 +44,29 @@ export function nextSteps(followUps: Activity[]): Map<string, Activity> {
     if (!known || (one.nextStepOn ?? '9999') < (known.nextStepOn ?? '9999')) first.set(one.opportunityId, one)
   }
   return first
+}
+
+const CHANGED = { stage: '단계', amount: '예상 금액', closeOn: '예상 마감', owner: '맡은 사람' }
+
+/** "예상 금액: 1,000원 → 1,500원" */
+export function changeText(change: DealChange): string {
+  const say = (value: string | null) => value === null ? '없음' : change.field === 'stage' ? STAGE_NAMES[value as Stage] ?? value
+    : change.field === 'amount' ? won(Number(value)) : change.field === 'closeOn' ? day(value) : value
+  return `${CHANGED[change.field]}: ${say(change.from)} → ${say(change.to)}`
+}
+
+/** How many times the expected close was moved to a later day. */
+export function timesPutOff(changes: DealChange[]): number {
+  return changes.filter((one) => one.field === 'closeOn' && one.from !== null && one.to !== null && one.to > one.from).length
+}
+
+export type Past = { on: string; at: string; activity: Activity } | { on: string; at: string; change: DealChange }
+
+/** What happened and what changed in one line of days, newest first; on one day, what was written down last comes first. */
+export function pastOf(activities: Activity[], changes: DealChange[]): Past[] {
+  return [...activities.map((activity) => ({ on: activity.happenedOn, at: activity.createdAt, activity })),
+    ...changes.map((change) => ({ on: today(new Date(change.changedAt)), at: change.changedAt, change }))]
+    .sort((a, b) => b.on.localeCompare(a.on) || Date.parse(b.at) - Date.parse(a.at))
 }
 
 /** How many days without contact make an open deal a stalled one (docs/benchmark.md, comparison 2). */

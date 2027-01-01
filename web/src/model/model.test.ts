@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { koreanMessage } from '../api/messages'
 import { withQuery } from '../api/http'
-import type { Activity, Deal } from '../api/types'
+import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
-import { attention, dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon, quietDays } from './deal'
+import { attention, changeText, dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
 import { addDays, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
@@ -50,6 +50,18 @@ it("finds each deal's earliest next step", () => {
   const step = (activityId: string, opportunityId: string | null, nextStepOn: string | null) => ({ activityId, opportunityId, nextStepOn }) as Activity
   const first = nextSteps([step('a', 'o1', null), step('b', 'o1', '2027-01-05'), step('c', 'o1', '2027-01-02'), step('d', null, '2027-01-01'), step('e', 'o2', null)])
   expect([first.size, first.get('o1')?.activityId, first.get('o2')?.activityId]).toEqual([2, 'c', 'e'])
+})
+
+it('tells what changed among what happened', () => {
+  const change = (field: DealChange['field'], from: string | null, to: string | null, changedAt = '2027-01-05T03:00:00Z') => ({ field, from, to, changedBy: 'u', changedAt })
+  expect([change('stage', 'lead', 'won'), change('amount', null, '1500'), change('owner', 'kim', 'lee')].map(changeText))
+    .toEqual(['단계: 발굴 → 수주', '예상 금액: 없음 → 1,500원', '맡은 사람: kim → lee'])
+  expect(timesPutOff([change('closeOn', '2027-01-01', '2027-02-01'), change('closeOn', '2027-02-01', '2027-01-20'), change('closeOn', null, '2027-01-01'),
+    change('amount', '1', '2')])).toBe(1)
+  const met = (happenedOn: string, createdAt: string) => ({ happenedOn, createdAt }) as Activity
+  const past = pastOf([met('2027-01-05', '2027-01-05T02:00:00Z'), met('2027-01-06', '2027-01-04T01:00:00Z'), met('2027-01-01', '2027-01-09T01:00:00Z')],
+    [change('stage', 'lead', 'won')])
+  expect(past.map((one) => 'change' in one ? 'change' : one.activity.happenedOn)).toEqual(['2027-01-06', 'change', '2027-01-05', '2027-01-01'])
 })
 
 it('says why a deal needs a look', () => {

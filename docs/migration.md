@@ -15,7 +15,7 @@
 
 id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·품목·수주·사용자 id가 바뀌지 않으므로 옮긴 뒤에도 FlowMat API로 그대로 찾힌다. 쓰는 순서는 `crm_contact` → `opportunity` → `opportunity_line` → `crm_activity`이고, 비울 때는 거꾸로다.
 
-`crm_customer`(단독 모드, V3) is not copied: FlowMat has no such table. Run this service with `CRM_MASTER=erp` on migrated data.
+`crm_customer`(단독 모드, V3) and `opportunity_change`(history, V4) are not copied: FlowMat has no such tables. `rollback` empties the history with its deals, and copying back to FlowMat leaves it behind. Run this service with `CRM_MASTER=erp` on migrated data.
 
 ## 2. 준비
 

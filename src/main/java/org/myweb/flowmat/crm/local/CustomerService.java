@@ -12,9 +12,12 @@ import org.myweb.flowmat.crm.global.ErrorCode;
 import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.IdGenerator;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** The customers this service keeps itself without an ERP (docs/adr/ADR-003-standalone.md). With one, every call is refused. */
+/**
+ * The customers this service keeps itself without an ERP (docs/adr/ADR-003-standalone.md). With one, every call is
+ * refused. Access is asked for over HTTP, so before the transaction that locks and writes.
+ */
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
@@ -23,9 +26,9 @@ public class CustomerService {
     private final ProjectAccess access;
     private final CurrentUser user;
     private final IdGenerator ids;
+    private final TransactionTemplate transaction;
 
     /** The project's customers, switched-off ones too, by name. */
-    @Transactional(readOnly = true)
     public List<CustomerResponse> list(String projectId) {
         requireLocal();
         String project = Fields.required(projectId, "projectId");
@@ -35,7 +38,6 @@ public class CustomerService {
             .map(CustomerService::response).toList();
     }
 
-    @Transactional
     public CustomerResponse add(CustomerRequest request) {
         requireLocal();
         if (request == null) {
@@ -49,30 +51,35 @@ public class CustomerService {
         customer.setActive(true);
         customer.setCreatedBy(user.requireId());
         customer.setCreatedAt(OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS));
-        fill(customer, request);
-        return response(customers.saveAndFlush(customer));
+        return response(transaction.execute(status -> {
+            fill(customer, request);
+            return customers.saveAndFlush(customer);
+        }));
     }
 
     /** Changes a customer whole from the version the form loaded. */
-    @Transactional
     public CustomerResponse change(String customerId, CustomerRequest request) {
         requireLocal();
-        Customer customer = customers.findForUpdate(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        access.requireProjectWriteAccess(customer.getProjectId());
+        Customer opened = customers.findById(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        access.requireProjectWriteAccess(opened.getProjectId());
         if (request == null) {
             throw Fields.bad("Send the customer.");
         }
-        if (request.expectedVersion() == null || request.expectedVersion() != customer.getVersion()) {
-            throw new BusinessException(ErrorCode.CONFLICT, "The customer changed since it was opened; reload it and try again.");
-        }
-        fill(customer, request);
-        if (request.active() != null) {
-            customer.setActive(request.active());
-        }
-        customer.setVersion(customer.getVersion() + 1);
-        customer.setUpdatedBy(user.requireId());
-        customer.setUpdatedAt(OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS));
-        return response(customers.saveAndFlush(customer));
+        String userId = user.requireId();
+        return response(transaction.execute(status -> {
+            Customer customer = customers.findForUpdate(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+            if (request.expectedVersion() == null || request.expectedVersion() != customer.getVersion()) {
+                throw new BusinessException(ErrorCode.CONFLICT, "The customer changed since it was opened; reload it and try again.");
+            }
+            fill(customer, request);
+            if (request.active() != null) {
+                customer.setActive(request.active());
+            }
+            customer.setVersion(customer.getVersion() + 1);
+            customer.setUpdatedBy(userId);
+            customer.setUpdatedAt(OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            return customers.saveAndFlush(customer);
+        }));
     }
 
     /** Checks everything before the row changes, so the name check's query does not write a clashing name first. */

@@ -27,12 +27,11 @@ import org.myweb.flowmat.crm.global.StorableText;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Opportunities a page at a time, newest first, and what each stage adds up to (FlowMat ADR-103). */
+/** Opportunities a page at a time, newest first, and what each stage adds up to (FlowMat ADR-103). FlowMat is asked for
+ * names between the reads, so they share no transaction. */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OpportunitySearchService {
 
     /** More partner ids than this are not sent in one statement; the text says too little then. */
@@ -87,7 +86,7 @@ public class OpportunitySearchService {
             cb.quot(cb.prod(amount, root.<Integer>get("probability")), new BigDecimal(100)));
         query.select(cb.tuple(root.get("stage"), cb.count(root), cb.sum(amount), cb.sum(weighted), cb.count(weighted)))
             .where(matching.toPredicate(root, query, cb)).groupBy(root.get("stage"));
-        Map<String, OpportunityStageTotals> found = entities.createQuery(query).getResultStream()
+        Map<String, OpportunityStageTotals> found = entities.createQuery(query).getResultList().stream()
             .map(one -> new OpportunityStageTotals(one.get(0, String.class), one.get(1, Long.class), orZero(one.get(2, BigDecimal.class)),
                 orZero(one.get(3, BigDecimal.class)), one.get(1, Long.class) - one.get(4, Long.class)))
             .collect(Collectors.toMap(OpportunityStageTotals::stage, one -> one));

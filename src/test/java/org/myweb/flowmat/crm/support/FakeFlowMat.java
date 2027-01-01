@@ -19,6 +19,7 @@ import org.myweb.flowmat.crm.flowmat.SalesOrderView;
 import org.myweb.flowmat.crm.flowmat.http.CallerToken;
 import org.myweb.flowmat.crm.global.BusinessException;
 import org.myweb.flowmat.crm.global.ErrorCode;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * FlowMat in memory, in place of its HTTP API: projects with members' roles, partners, items and sales orders. The bearer token is the
@@ -57,6 +58,13 @@ public class FakeFlowMat {
         orders.put(salesOrderId, new SalesOrderView(salesOrderId, projectId, number, status, partnerId));
     }
 
+    /** The real one is asked over HTTP: doing so inside a transaction would hold a connection, and maybe a lock, for as long as it takes. */
+    private static void asked() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("FlowMat was asked inside a database transaction.");
+        }
+    }
+
     private String role(String projectId) {
         String user = currentUser.requireId();
         Map<String, String> roles = members.get(projectId);
@@ -71,8 +79,10 @@ public class FakeFlowMat {
     }
 
     /** FlowMat's answers on who is signed in and what they may do. */
-    public final CurrentUser currentUser = () -> CallerToken.current().map(header -> header.substring(7).trim())
-        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    public final CurrentUser currentUser = () -> {
+        asked();
+        return CallerToken.current().map(header -> header.substring(7).trim()).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    };
 
     public final ProjectAccess projectAccess = new ProjectAccess() {
         @Override
@@ -99,11 +109,13 @@ public class FakeFlowMat {
     public final PartnerQuery partners = new PartnerQuery() {
         @Override
         public Optional<PartnerView> find(String projectId, String partnerId) {
+            asked();
             return Optional.ofNullable(partnerRows.get(partnerId)).filter(one -> one.projectId().equals(projectId));
         }
 
         @Override
         public List<PartnerView> list(String projectId) {
+            asked();
             return partnerRows.values().stream().filter(one -> one.projectId().equals(projectId)).toList();
         }
     };
@@ -112,6 +124,7 @@ public class FakeFlowMat {
     public final ItemQuery items = new ItemQuery() {
         @Override
         public Optional<ItemView> find(String projectId, String itemId) {
+            asked();
             return Optional.ofNullable(itemRows.get(itemId)).filter(one -> one.projectId().equals(projectId));
         }
 
@@ -124,6 +137,8 @@ public class FakeFlowMat {
     };
 
     /** FlowMat's sales orders. */
-    public final SalesOrderQuery salesOrders = (projectId, salesOrderId) ->
-        Optional.ofNullable(orders.get(salesOrderId)).filter(one -> one.projectId().equals(projectId));
+    public final SalesOrderQuery salesOrders = (projectId, salesOrderId) -> {
+        asked();
+        return Optional.ofNullable(orders.get(salesOrderId)).filter(one -> one.projectId().equals(projectId));
+    };
 }

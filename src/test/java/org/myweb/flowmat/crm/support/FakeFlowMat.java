@@ -96,7 +96,7 @@ public class FakeFlowMat {
         @Override
         public List<MemberView> members(String projectId) {
             role(projectId);
-            return members.get(projectId).entrySet().stream().map(one -> new MemberView(one.getKey(), one.getValue())).toList();
+            return members.get(projectId).entrySet().stream().map(one -> new MemberView(one.getKey(), null, one.getValue())).toList();
         }
 
         @Override

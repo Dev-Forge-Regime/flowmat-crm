@@ -34,6 +34,12 @@ export function useMembers(projectId: string) {
   return useQuery({ queryKey: ['members', projectId], queryFn: () => call<Member[]>('GET', withQuery('/crm-members', { projectId })) })
 }
 
+/** What to call a user: their name, or their id when there is none or they have left the project. */
+export function useNameOf(projectId: string): (userId: string) => string {
+  const members = useMembers(projectId).data
+  return (userId) => members?.find((one) => one.userId === userId)?.userName || userId
+}
+
 /** Every deal neither won nor lost. */
 export function useOpenDeals(projectId: string) {
   return useQuery({

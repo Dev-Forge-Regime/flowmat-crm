@@ -49,7 +49,7 @@ public class HttpProjectAccess implements ProjectAccess {
         List<MemberView> found = new ArrayList<>();
         for (JsonNode one : flowMat.get("/project-members?projectId={projectId}", projectId)) {
             if ("active".equalsIgnoreCase(one.path("memberStatus").asText("active"))) {
-                found.add(new MemberView(one.path("userId").asText(), one.path("projectRole").asText("").toLowerCase(Locale.ROOT)));
+                found.add(new MemberView(one.path("userId").asText(), one.path("userName").asText(null), one.path("projectRole").asText("").toLowerCase(Locale.ROOT)));
             }
         }
         CallerToken.remember(key, new Members(List.copyOf(found)));

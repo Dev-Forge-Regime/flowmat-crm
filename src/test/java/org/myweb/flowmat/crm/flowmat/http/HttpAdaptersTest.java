@@ -188,8 +188,9 @@ class HttpAdaptersTest {
     @Test
     void onlyActiveMembersCount() {
         answers.put("/project-members?projectId=p1", ok("[{\"userId\":\"kim\",\"projectRole\":\"editor\",\"memberStatus\":\"removed\"},"
-            + "{\"userId\":\"lee\",\"projectRole\":\"OWNER\",\"memberStatus\":\"active\"}]"));
-        assertEquals(List.of(new MemberView("lee", "owner")), access(CrmMaster.ERP).members("p1"));
+            + "{\"userId\":\"lee\",\"projectRole\":\"OWNER\",\"memberStatus\":\"active\"},"
+            + "{\"userId\":\"park\",\"userName\":\"Park\",\"projectRole\":\"viewer\",\"memberStatus\":\"active\"}]"));
+        assertEquals(List.of(new MemberView("lee", null, "owner"), new MemberView("park", "Park", "viewer")), access(CrmMaster.ERP).members("p1"));
         assertEquals(ErrorCode.FORBIDDEN, refusal(() -> access(CrmMaster.ERP).requireProjectWriteAccess("p1")).getErrorCode());
     }
 

@@ -27,6 +27,23 @@ const BY_STATUS: Record<number, string> = {
   502: 'FlowMat이 답하지 않습니다. 잠시 뒤 다시 시도하세요.',
 }
 
+const IN_ROWS: [RegExp, string][] = [
+  [/^No partner in use is called (.+)\.$/, '“$1” 거래처를 찾지 못했습니다. 이름을 확인하거나 먼저 만드세요.'],
+  [/^partnerName is required/, '거래처가 비었습니다.'],
+  [/^Name the (contact|customer)/, '이름이 비었습니다.'],
+  [/^(.+) has the same business number/, '“$1”에 같은 사업자번호가 있습니다. 같은 고객이 아닌지 확인하세요.'],
+  [/must be at most (\d+) characters/, '$1자를 넘는 칸이 있습니다.'],
+]
+
+/** What an import says of one row. */
+export function importMessage(message: string): string {
+  for (const [pattern, korean] of [...IN_ROWS, ...KNOWN]) {
+    const found = message.match(pattern)
+    if (found) return korean.replace('$1', found[1] ?? '')
+  }
+  return message
+}
+
 /** What to show; a message not known here follows in its own words, so nothing is hidden. */
 export function koreanMessage(status: number, message: string | null): string {
   for (const [pattern, korean] of KNOWN) {

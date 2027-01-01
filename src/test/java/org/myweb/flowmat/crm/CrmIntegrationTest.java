@@ -276,6 +276,41 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, get("/opportunities/none/changes"), null, 404);
     }
 
+    /** A file of contacts is saved whole or not at all; rows that are here already are skipped, so sending it again adds nothing. */
+    @Test
+    void contactsAreImportedAllOrNone() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "import-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.member(project, "viewer-" + tag, "viewer");
+        flowMat.partner(project, "bakery-i-" + tag, "Bakery", true);
+        call(OWNER, post("/crm-contacts"), contact(project, "bakery-i-" + tag, "Kim", "kim@bakery.test", null), 200);
+        Map<String, String> kim = Map.of("partnerName", "BAKERY", "contactName", "kim", "phone", "01012345678");
+        Map<String, String> otherKim = Map.of("partnerName", "Bakery", "contactName", "Kim", "phone", "010-9999-0000");
+        Map<String, String> lee = Map.of("partnerName", "Bakery", "contactName", "Lee", "email", "lee@bakery.test", "jobTitle", "Buyer");
+        List<Object> rows = new java.util.ArrayList<>(List.of(kim, otherKim, lee, lee, Map.of("partnerName", "Mill", "contactName", "Park"),
+            Map.of("partnerName", "Bakery"), Map.of("partnerName", "Bakery", "contactName", "Choi", "email", "nope")));
+        rows.add(null);
+        JsonNode refused = call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", rows), 200);
+        assertFalse(refused.path("saved").asBoolean());
+        assertEquals("same new new same problem problem problem problem", java.util.stream.StreamSupport.stream(refused.path("rows").spliterator(), false)
+            .map(one -> one.path("status").asText()).collect(java.util.stream.Collectors.joining(" ")));
+        assertEquals("No partner in use is called Mill.", refused.path("rows").get(4).path("message").asText());
+        assertEquals(1, call(OWNER, get("/crm-contacts").param("projectId", project), null, 200).size());
+
+        List<Object> good = rows.subList(0, 4);
+        assertFalse(call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", good, "dryRun", true), 200).path("saved").asBoolean());
+        JsonNode saved = call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", good), 200);
+        assertTrue(saved.path("saved").asBoolean());
+        assertEquals(2, saved.path("created").asInt());
+        assertEquals(0, call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", good), 200).path("created").asInt());
+        assertEquals(3, call(OWNER, get("/crm-contacts").param("projectId", project), null, 200).size());
+        call("viewer-" + tag, post("/crm-contacts/import"), Map.of("projectId", project, "rows", good), 403);
+        call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", List.of()), 400);
+        call(OWNER, post("/crm-contacts/import"), Map.of("projectId", project, "rows", java.util.Collections.nCopies(1001, lee)), 400);
+        call(OWNER, post("/crm-customers/import"), Map.of("projectId", project, "rows", List.of(Map.of("customerName", "New"))), 409);
+    }
+
     /** A lost deal keeps the kind of reason until it is opened again, and the kinds are counted. */
     @Test
     void lostDealsAreCountedByTheirReason() throws Exception {

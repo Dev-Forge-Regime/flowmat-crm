@@ -27,6 +27,13 @@ test('without an ERP, a customer is kept here and a deal is made with it', async
   await page.keyboard.press('Escape')
   await sound(page)
 
+  await page.getByRole('button', { name: 'CSV로 가져오기' }).click()
+  await form.getByLabel('CSV 파일').setInputFiles({ name: 'c.csv', mimeType: 'text/csv', buffer: Buffer.from('상호,사업자등록번호\n다온전자,123-45-67891\n한빛기계,\n') })
+  await expect(form.getByText('2번째 줄: “한빛기계”에 같은 사업자번호가 있습니다.')).toBeVisible()
+  await form.getByRole('button', { name: '1건 가져오기' }).click()
+  await form.getByRole('button', { name: '닫기' }).click()
+  await expect(page.getByText('다온전자')).toBeVisible()
+
   await page.getByRole('link', { name: '영업 단계' }).click()
   await page.getByRole('button', { name: '새 기회' }).click()
   await form.getByLabel('고객').selectOption('한빛기계')

@@ -69,6 +69,9 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 .block { display: block; padding: 14px 16px; }
 .steps li { display: flex; gap: 12px; justify-content: space-between; align-items: start; padding: 12px 14px; }
 
+.title { flex-wrap: wrap; }
+.notes { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: grid; gap: 4px; }
+
 .step-actions { display: grid; gap: 8px; justify-items: end; flex: none; }
 .step-actions .row { justify-content: flex-end; flex-wrap: nowrap; }
 

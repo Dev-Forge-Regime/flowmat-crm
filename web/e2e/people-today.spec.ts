@@ -24,6 +24,29 @@ test('a contact is added, found, changed and switched off', async ({ page, crm }
   await expect(page.getByText('· 꺼짐')).toBeVisible()
 })
 
+test('contacts come from a file, whole or not at all', async ({ page, crm }) => {
+  await crm.open('contacts')
+  await page.getByRole('button', { name: 'CSV로 가져오기' }).click()
+  const dialog = page.getByRole('dialog')
+  const choose = (name: string, text: string | Buffer) => dialog.getByLabel('CSV 파일').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text as string) })
+  await choose('담당자.xlsx', 'x')
+  await expect(dialog.getByRole('alert')).toContainText('CSV로 저장한 뒤')
+  await choose('a.csv', '담당자,거래처,휴대폰,지역\n김민지,한빛기계,010-0000-0001,부산\n이도윤,없는회사,,\n박서준,다온전자,전화,\n')
+  await expect(dialog.getByRole('list', { name: '살펴볼 줄' }).getByRole('listitem')).toHaveText([
+    '3번째 줄: “없는회사” 거래처를 찾지 못했습니다. 이름을 확인하거나 먼저 만드세요.', /^4번째 줄: 전화번호는 숫자/])
+  await expect(dialog.getByText('가져오지 않는 칸: 지역')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '1건 가져오기' })).toBeDisabled()
+  await sound(page)
+  // As Korean Excel saves it: "이름,회사" and "김민지,한빛기계" twice, in CP949.
+  const cp949 = [0xc0, 0xcc, 0xb8, 0xa7, 0x2c, 0xc8, 0xb8, 0xbb, 0xe7, 0x0a, 0xb1, 0xe8, 0xb9, 0xce, 0xc1, 0xf6, 0x2c, 0xc7, 0xd1, 0xba, 0xfb, 0xb1, 0xe2, 0xb0, 0xe8, 0x0a]
+  await choose('b.csv', Buffer.from([...cp949, ...cp949.slice(10)]))
+  await expect(dialog.getByRole('status')).toContainText('이미 있어 건너뛸 것 1건')
+  await dialog.getByRole('button', { name: '1건 가져오기' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('1건을 가져왔습니다. 이미 있는 1건은 건너뛰었습니다.')
+  await dialog.getByRole('button', { name: '닫기' }).click()
+  await expect(page.getByRole('region', { name: '한빛기계' }).getByText('김민지')).toBeVisible()
+})
+
 test('next steps are grouped by their day and finished here', async ({ page, crm }) => {
   const deal = await crm.deal('할 일 모음')
   for (const [nextStep, nextStepOn] of [['지난 일', dayFrom(-1)], ['오늘 일', dayFrom(0)], ['뒷일', dayFrom(9)], ['언젠가', null]]) {

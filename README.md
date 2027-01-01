@@ -40,8 +40,20 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 
 ```bash
 CRM_DB_URL=jdbc:postgresql://localhost:5440/flowmat_crm CRM_DB_USERNAME=flowmat_crm CRM_DB_PASSWORD=... \
-FLOWMAT_API_BASE_URL=http://localhost:8080 ./gradlew bootRun
+FLOWMAT_API_BASE_URL=http://localhost:8080/api ./gradlew bootRun
 ```
+
+### 화면
+
+화면은 `web/`에 있다([ADR-002](docs/adr/ADR-002-own-screens.md)). Node 22가 필요하다.
+
+```bash
+cd web && npm ci
+npm run dev                       # http://localhost:5175. CRM은 8081, FlowMat은 8080에서 찾는다
+```
+
+- 다른 주소는 `CRM_API_TARGET`, `FLOWMAT_API_TARGET`으로 준다. 지을 때 `VITE_FLOWMAT_URL`은 로그인과 견적을 여는 FlowMat 화면의 주소다(없으면 같은 출처).
+- FlowMat 없이 보려면 `node dev/fake-flowmat.mjs`를 8080에 띄우고, 브라우저 쿠키 `fake_user=owner`를 넣는다. 가짜 자료만 있다.
 
 ## 검사
 
@@ -51,7 +63,14 @@ FLOWMAT_API_BASE_URL=http://localhost:8080 ./gradlew bootRun
 ./gradlew build -x test
 ```
 
-CI는 `.github/workflows/backend.yml`과 작성자 표기를 보는 `commit-attribution.yml`이다. 일하는 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
+```bash
+cd web
+npm run lint && npm run typecheck && npm test && npm run build
+# 브라우저 시험: 먼저 ./gradlew bootJar. CRM_DB_URL·CRM_DB_USERNAME·CRM_DB_PASSWORD로 버리는 빈 Postgres를 준다
+npm run test:e2e
+```
+
+CI는 `.github/workflows/backend.yml`, `web.yml`과 작성자 표기를 보는 `commit-attribution.yml`이다. 일하는 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다. 검사를 끄거나 단정을 지워 초록을 만들지 않는다. 커버리지 기준을 낮추지 않는다.
 
 ## 테스트
 
@@ -60,4 +79,5 @@ CI는 `.github/workflows/backend.yml`과 작성자 표기를 보는 `commit-attr
 | `CrmIntegrationTest` | FlowMat의 CRM 시나리오 그대로, FlowMat을 `FakeFlowMat`으로 바꿔서 |
 | `OpportunitySearchIntegrationTest` | 기회를 쪽으로 찾기와 단계 합계를 모두 받은 목록과 대조 |
 | `HttpAdaptersTest` | FlowMat처럼 답하는 HTTP 서버에 대한 어댑터의 토큰 전달·거절·실패 |
+| `web/e2e` | 지은 화면과 실제 서비스로 보드·상세·담당자·할 일을 1280px와 390px에서 |
 | `MigrationRehearsalTest` | 버리는 Postgres 둘로 스키마 비교, 복사·대조·멱등, 되돌리기 |

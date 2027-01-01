@@ -1,0 +1,91 @@
+import type { Activity, Deal, DealInput, DealLine, Kind, LineInput, Stage, StageTotals } from '../api/types'
+import { number } from './format'
+
+export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
+export const STAGE_NAMES: Record<Stage, string> = { lead: '발굴', qualified: '검토', proposal: '제안', won: '수주', lost: '실주' }
+export const KINDS: Kind[] = ['call', 'visit', 'meeting', 'email', 'note']
+export const KIND_NAMES: Record<Kind, string> = { call: '전화', visit: '방문', meeting: '만남', email: '메일', note: '메모' }
+export const ORDER_NAMES = { quote: '견적', confirmed: '확정', closed: '종료', cancelled: '취소' }
+
+export function isOpen(stage: Stage): boolean {
+  return stage !== 'won' && stage !== 'lost'
+}
+
+/** The deal whole as the service wants it, with the change. With lines the amount is their total, so it is left out. */
+export function dealInput(deal: Deal, change: Partial<DealInput>): DealInput {
+  const next: DealInput = {
+    partnerId: deal.partnerId, title: deal.title, stage: deal.stage, expectedAmount: deal.expectedAmount, probability: deal.probability,
+    expectedCloseOn: deal.expectedCloseOn, lostReason: deal.lostReason, note: deal.note, ...change,
+  }
+  if (next.stage !== 'lost') next.lostReason = null
+  if ((next.lines ?? deal.lines).length > 0) next.expectedAmount = null
+  return next
+}
+
+/** The open stages added up. */
+export function openTotals(totals: StageTotals[]): Omit<StageTotals, 'stage'> {
+  const sum = { count: 0, amount: 0, weighted: 0, unjudged: 0 }
+  for (const one of totals) {
+    if (!isOpen(one.stage)) continue
+    sum.count += one.count
+    sum.amount += one.amount
+    sum.weighted += one.weighted
+    sum.unjudged += one.unjudged
+  }
+  return sum
+}
+
+/** Each deal's earliest next step not done; a dated one comes before one with no date. */
+export function nextSteps(followUps: Activity[]): Map<string, Activity> {
+  const first = new Map<string, Activity>()
+  for (const one of followUps) {
+    if (!one.opportunityId) continue
+    const known = first.get(one.opportunityId)
+    if (!known || (one.nextStepOn ?? '9999') < (known.nextStepOn ?? '9999')) first.set(one.opportunityId, one)
+  }
+  return first
+}
+
+/** A line as typed; numbers stay text so a half-typed value is kept. */
+export interface LineForm {
+  itemId: string
+  quantity: string
+  unitPrice: string
+}
+
+export const EMPTY_LINE: LineForm = { itemId: '', quantity: '', unitPrice: '' }
+
+export function lineForms(lines: DealLine[]): LineForm[] {
+  return lines.map((line) => ({ itemId: line.itemId, quantity: number(line.quantity), unitPrice: number(line.unitPrice) }))
+}
+
+const DECIMAL = /^\d{1,10}(\.\d{1,4})?$/
+const typed = (value: string) => value.replace(/[,\s원%]/g, '')
+
+/** The lines to send, without rows left empty; or what is wrong with the first bad one. */
+export function parseLines(forms: LineForm[]): { lines: LineInput[] } | { problem: string } {
+  const lines: LineInput[] = []
+  for (const [at, form] of forms.entries()) {
+    const quantity = typed(form.quantity)
+    const unitPrice = typed(form.unitPrice)
+    if (!form.itemId && !quantity && !unitPrice) continue
+    const where = `${at + 1}번째 줄:`
+    if (!form.itemId) return { problem: `${where} 품목을 고르세요.` }
+    if (!DECIMAL.test(quantity) || Number(quantity) <= 0) return { problem: `${where} 수량은 0보다 크고 소수 넷째 자리까지입니다.` }
+    if (!DECIMAL.test(unitPrice)) return { problem: `${where} 단가는 0 이상이고 소수 넷째 자리까지입니다.` }
+    lines.push({ itemId: form.itemId, quantity: Number(quantity), unitPrice: Number(unitPrice) })
+  }
+  return { lines }
+}
+
+/** Whole won of at most 15 digits, null when left empty, undefined when it is not one. */
+export function parseWon(value: string): number | null | undefined {
+  const text = typed(value)
+  return !text ? null : /^\d{1,15}$/.test(text) ? Number(text) : undefined
+}
+
+/** A whole percent from 0 to 100, null when left empty, undefined when it is not one. */
+export function parsePercent(value: string): number | null | undefined {
+  const text = typed(value)
+  return !text ? null : /^\d{1,3}$/.test(text) && Number(text) <= 100 ? Number(text) : undefined
+}

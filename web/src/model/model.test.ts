@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import { koreanMessage } from '../api/messages'
+import { withQuery } from '../api/http'
+import type { Activity, Deal } from '../api/types'
+import { dealInput, nextSteps, openTotals, parseLines, parsePercent, parseWon } from './deal'
+import { day, due, dueText, groupBy, today, won } from './format'
+
+const deal: Deal = {
+  opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
+  expectedAmount: 1000, probability: 40, weightedAmount: 400, expectedCloseOn: null, ownerId: 'u', lostReason: null, note: null,
+  orderNumber: null, orderStatus: null, lines: [], version: 3,
+}
+const line = { lineNo: 1, itemId: 'i1', itemCode: 'A', itemName: 'a', unitCode: 'EA', quantity: 2, unitPrice: 500, lineValue: 1000 }
+
+describe('dealInput', () => {
+  it('sends the deal whole with the change', () => {
+    expect(dealInput(deal, { stage: 'won' })).toEqual({ partnerId: 'c1', title: '브래킷', stage: 'won', expectedAmount: 1000, probability: 40,
+      expectedCloseOn: null, lostReason: null, note: null })
+  })
+  it('leaves the amount to the lines, and sends one again once they are gone', () => {
+    expect(dealInput({ ...deal, lines: [line] }, { stage: 'proposal' }).expectedAmount).toBeNull()
+    expect(dealInput({ ...deal, lines: [line] }, { lines: [], expectedAmount: 700 }).expectedAmount).toBe(700)
+  })
+  it('keeps a reason only for a lost deal', () => {
+    expect(dealInput(deal, { stage: 'lost', lostReason: '가격' }).lostReason).toBe('가격')
+    expect(dealInput({ ...deal, stage: 'lost', lostReason: '가격' }, { stage: 'lead' }).lostReason).toBeNull()
+  })
+})
+
+it('reads numbers as they are typed', () => {
+  expect([parseWon('1,200,000원'), parseWon(' '), parseWon('10.5'), parseWon('-1'), parseWon('1'.repeat(16))]).toEqual([1200000, null, undefined, undefined, undefined])
+  expect([parsePercent('40%'), parsePercent(''), parsePercent('101'), parsePercent('4.5')]).toEqual([40, null, undefined, undefined])
+})
+
+it('reads lines, skipping empty rows and naming the bad one', () => {
+  const good = { itemId: 'i1', quantity: '1,000', unitPrice: '0' }
+  expect(parseLines([good, { itemId: '', quantity: '', unitPrice: '' }])).toEqual({ lines: [{ itemId: 'i1', quantity: 1000, unitPrice: 0 }] })
+  expect(parseLines([good, { ...good, itemId: '' }])).toEqual({ problem: expect.stringContaining('2번째 줄: 품목') })
+  expect(parseLines([{ ...good, quantity: '0' }])).toEqual({ problem: expect.stringContaining('수량') })
+  expect(parseLines([{ ...good, unitPrice: '1.23456' }])).toEqual({ problem: expect.stringContaining('단가') })
+})
+
+it('adds up the open stages only', () => {
+  const totals = (['lead', 'proposal', 'won', 'lost'] as const).map((stage) => ({ stage, count: 1, amount: 10, weighted: 5, unjudged: 1 }))
+  expect(openTotals(totals)).toEqual({ count: 2, amount: 20, weighted: 10, unjudged: 2 })
+})
+
+it("finds each deal's earliest next step", () => {
+  const step = (activityId: string, opportunityId: string | null, nextStepOn: string | null) => ({ activityId, opportunityId, nextStepOn }) as Activity
+  const first = nextSteps([step('a', 'o1', null), step('b', 'o1', '2027-01-05'), step('c', 'o1', '2027-01-02'), step('d', null, '2027-01-01'), step('e', 'o2', null)])
+  expect([first.size, first.get('o1')?.activityId, first.get('o2')?.activityId]).toEqual([2, 'c', 'e'])
+})
+
+it('says dates and amounts in Korean', () => {
+  const now = '2027-01-10'
+  expect(['2027-01-07', '2027-01-10', '2027-01-11', '2027-03-01', null].map((one) => dueText(one, now))).toEqual(['3일 지남', '오늘', '내일', '50일 뒤', '날짜 없음'])
+  expect(['2027-01-07', '2027-01-10', '2027-01-11', null].map((one) => due(one, now))).toEqual(['late', 'today', 'later', 'undated'])
+  expect([day('2027-01-05', now), day('2026-12-31', now)]).toEqual(['1월 5일 (화)', '2026년 12월 31일 (목)'])
+  expect(won(1234567)).toBe('1,234,567원')
+  expect(today(new Date(2027, 0, 3, 0, 5))).toBe('2027-01-03')
+  expect(groupBy(['a1', 'b1', 'a2'], (one) => one[0])).toEqual([['a', ['a1', 'a2']], ['b', ['b1']]])
+})
+
+it('says refusals in Korean and hides nothing it does not know', () => {
+  expect(koreanMessage(409, 'The opportunity changed since it was opened; reload it and try again.')).toContain('다른 사람이 고쳤습니다')
+  expect(koreanMessage(400, 'Line 2: choose an item of this project.')).toMatch(/^2번째 줄/)
+  expect(koreanMessage(400, 'Something new.')).toContain('Something new.')
+  expect(koreanMessage(502, null)).toContain('FlowMat')
+})
+
+it('leaves unset values out of a query', () => {
+  expect(withQuery('/x', { a: '1', b: '', c: null })).toBe('/x?a=1')
+  expect(withQuery('/x', { a: undefined })).toBe('/x')
+})

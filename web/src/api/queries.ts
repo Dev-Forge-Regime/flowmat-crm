@@ -116,7 +116,9 @@ export function useContacts(projectId: string) {
 /** Whatever was done, or refused because someone else was first, the project's CRM lists are read again. */
 function useCrmMutation<I, O>(projectId: string, send: (input: I) => Promise<O>) {
   const client = useQueryClient()
-  return useMutation({ mutationFn: send, onSettled: () => client.invalidateQueries({ queryKey: ['crm', projectId] }) })
+  const readAgain = () => client.invalidateQueries({ queryKey: ['crm', projectId] })
+  // What was done is shown once the lists have it. A failure is shown at once: when FlowMat hangs, reading again takes as long again.
+  return useMutation({ mutationFn: send, onSuccess: readAgain, onError: () => { void readAgain() } })
 }
 
 export function useAddDeal(projectId: string) {

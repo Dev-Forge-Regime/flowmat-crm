@@ -311,6 +311,59 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post("/crm-customers/import"), Map.of("projectId", project, "rows", List.of(Map.of("customerName", "New"))), 409);
     }
 
+    /** The same request sent again answers what it made the first time; its id with other content, or for another kind, is refused. */
+    @Test
+    void aRequestSentAgainMakesNothingTwice() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "again-" + tag;
+        String partner = "bakery-r-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.partner(project, partner, "Bakery", true);
+        flowMat.project(project + "-2", OWNER);
+        flowMat.partner(project + "-2", partner + "-2", "Bakery", true);
+        Map<String, Map<String, Object>> creates = Map.of("/opportunities", opportunity(project, partner, "Bread", null, "1000", null),
+            "/crm-contacts", contact(project, partner, "Kim", null, null), "/crm-activities", activity(project, partner, null, null, "Called"));
+        for (Map.Entry<String, Map<String, Object>> one : creates.entrySet()) {
+            Map<String, Object> body = one.getValue();
+            String request = one.getKey() + tag;
+            body.put("requestId", request);
+            JsonNode first = call(OWNER, post(one.getKey()), body, 200);
+            assertEquals(first, call(OWNER, post(one.getKey()), body, 200));
+            body.put(one.getKey().equals("/opportunities") ? "title" : one.getKey().equals("/crm-contacts") ? "contactName" : "summary", "Other");
+            call(OWNER, post(one.getKey()), body, 409);
+            body.put("requestId", request + "-2");
+            call(OWNER, post(one.getKey()), body, 200);
+            assertEquals(2, call(OWNER, get(one.getKey()).param("projectId", project), null, 200).size(), one.getKey());
+        }
+        // For another kind the id is refused; in another project it is another request; without one each makes its own.
+        Map<String, Object> deal = opportunity(project, partner, "Cake", null, null, null);
+        deal.put("requestId", "/crm-contacts" + tag);
+        call(OWNER, post("/opportunities"), deal, 409);
+        Map<String, Object> elsewhere = contact(project + "-2", partner + "-2", "Kim", null, null);
+        elsewhere.put("requestId", "/crm-contacts" + tag);
+        call(OWNER, post("/crm-contacts"), elsewhere, 200);
+        deal.put("requestId", "x".repeat(101));
+        call(OWNER, post("/opportunities"), deal, 400);
+        // One that was refused made nothing, so it may be put right and sent with the same id.
+        deal.put("requestId", "right-" + tag);
+        deal.put("expectedAmount", -1);
+        call(OWNER, post("/opportunities"), deal, 400);
+        deal.put("expectedAmount", 1);
+        call(OWNER, post("/opportunities"), deal, 200);
+
+        // At the same moment: one is made, and both are answered with it.
+        deal.put("requestId", "race-" + tag);
+        List<java.util.concurrent.Callable<String>> both = java.util.Collections.nCopies(6,
+            () -> call(OWNER, post("/opportunities"), deal, 200).path("opportunityNumber").asText());
+        java.util.Set<String> numbers = new java.util.HashSet<>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6)) {
+            for (var one : pool.invokeAll(both)) {
+                numbers.add(one.get());
+            }
+        }
+        assertEquals(java.util.Set.of("OPP-0004"), numbers);
+    }
+
     /** A lost deal keeps the kind of reason until it is opened again, and the kinds are counted. */
     @Test
     void lostDealsAreCountedByTheirReason() throws Exception {

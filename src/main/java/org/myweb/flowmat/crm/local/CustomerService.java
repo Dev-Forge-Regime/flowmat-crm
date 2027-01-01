@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.access.CurrentUser;
 import org.myweb.flowmat.crm.access.ProjectAccess;
 import org.myweb.flowmat.crm.global.BusinessException;
+import org.myweb.flowmat.crm.global.CreateRequests;
 import org.myweb.flowmat.crm.global.ErrorCode;
 import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.IdGenerator;
@@ -36,6 +37,7 @@ public class CustomerService {
     private final CurrentUser user;
     private final IdGenerator ids;
     private final TransactionTemplate transaction;
+    private final CreateRequests requests;
 
     /** The project's customers, switched-off ones too, by name. */
     public List<CustomerResponse> list(String projectId) {
@@ -55,10 +57,11 @@ public class CustomerService {
         String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
         Customer customer = blank(project, user.requireId());
-        return response(transaction.execute(status -> {
+        String customerId = requests.once(project, request.requestId(), "customer", request, () -> {
             fill(customer, request);
-            return customers.saveAndFlush(customer);
-        }));
+            return customers.saveAndFlush(customer).getCustomerId();
+        });
+        return response(customers.findById(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
     }
 
     private Customer blank(String project, String userId) {

@@ -96,7 +96,7 @@ test('a viewer is told they cannot change, and no one signed in is sent to FlowM
   await expect(page.getByRole('status')).toContainText('고칠 권한이 없습니다')
   await page.context().clearCookies()
   await page.reload()
-  await expect(page.getByRole('link', { name: 'FlowMat에서 로그인' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'FlowMat에서 로그인' })).toHaveAttribute('href', `/?next=${encodeURIComponent(`/p/${crm.projectId}/board`)}`)
   await sound(page)
   await signIn(page)
   await page.getByRole('button', { name: '로그인했습니다' }).click()

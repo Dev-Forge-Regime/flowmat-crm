@@ -35,10 +35,12 @@ The rest agreed: fields, 404 for an unknown project, partner, item list or order
 For FlowMat to change:
 
 1. `userName` on `/project-members` (on its way).
-2. After sign-in, FlowMat stays on its own home. It should go back to where the person came from, such as `/crm/`, for paths of its own origin only.
+2. After sign-in, FlowMat stays on its own home. It should go back to where the person came from, for paths of its own origin only. The sign-in link already sends `/?next=<path>`; FlowMat's side is on its way.
 3. The sales screen opened with `?opportunity=` should read that deal's lines by its id. Today they come only through navigation inside FlowMat, so a quote written from here starts without them.
 4. An item that was deleted cannot be read, so a deal's old line shows no name. A way to read items by id, deleted ones too, would fix it.
 
 Access tokens last six seconds in these runs, so every journey also renews them.
 
-Not tried: other browsers than Chromium. Still open: when the connection between the browser and this service breaks after a save and before its answer, a contact, an activity or a new deal sent again is saved twice, as these requests carry no id of their own. Changes to a deal or a contact are safe, by their version.
+Not tried: other browsers than Chromium.
+
+Since then: a contact, an activity, a deal or a customer sent again after the connection broke is made once. The screens send a `requestId` with each (V6), and `interrupted.spec.ts` breaks the connection.

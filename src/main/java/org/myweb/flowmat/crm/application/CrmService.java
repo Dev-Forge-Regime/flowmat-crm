@@ -49,6 +49,7 @@ import org.myweb.flowmat.crm.global.ErrorCode;
 import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.IdGenerator;
 import org.myweb.flowmat.crm.global.paging.ListPredicates;
+import org.myweb.flowmat.crm.global.CreateRequests;
 import org.myweb.flowmat.crm.global.DocumentNumbers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,6 +87,7 @@ public class CrmService {
     private final CurrentUser user;
     private final IdGenerator ids;
     private final TransactionTemplate transaction;
+    private final CreateRequests requests;
 
     // Contacts (decision 2).
 
@@ -108,8 +110,9 @@ public class CrmService {
         access.requireProjectWriteAccess(project);
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         partnerNames(project);
-        CrmContact saved = contacts.saveAndFlush(newContact(project, partner, request, user.requireId()));
-        return contact(saved, partnerNames(project));
+        CrmContact made = newContact(project, partner, request, user.requireId());
+        String contactId = requests.once(project, request.requestId(), "contact", request, () -> contacts.saveAndFlush(made).getContactId());
+        return contact(contacts.findById(contactId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)), partnerNames(project));
     }
 
     /** A contact as the request has it, checked but not saved. */
@@ -200,7 +203,8 @@ public class CrmService {
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         CrmActivity made = activity(project, partner, request, request.opportunityId(), user.requireId());
         partnerNames(project);
-        return activityResponses(project, List.of(activities.saveAndFlush(made))).get(0);
+        String activityId = requests.once(project, request.requestId(), "activity", request, () -> activities.saveAndFlush(made).getActivityId());
+        return activityResponses(project, List.of(activities.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)))).get(0);
     }
 
     /** The activity the request asks for, checked but not saved. */
@@ -347,14 +351,15 @@ public class CrmService {
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         Map<String, ItemView> known = itemsOf(project, request);
         partnerNames(project);
-        transaction.executeWithoutResult(status -> {
+        String opportunityId = requests.once(project, request.requestId(), "opportunity", request, () -> {
             List<OpportunityLine> built = fill(opportunity, request, true, partner, known);
             opportunities.lockKey(KEY + project);
             opportunity.setOpportunityNumber(String.format(Locale.ROOT, "OPP-%04d", opportunities.countByProjectId(project) + 1));
             opportunities.saveAndFlush(opportunity);
             saveLines(opportunity, built);
+            return opportunity.getOpportunityId();
         });
-        return opportunity(opportunity);
+        return opportunity(opportunities.findById(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
     }
 
     /** Changes an opportunity whole from the version the form loaded; its customer stays once a quote is linked. */

@@ -1,6 +1,7 @@
+import { useRef } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dealInput } from '../model/deal'
-import { call, withQuery } from './http'
+import { ApiError, call, withQuery } from './http'
 import type {
   Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
 } from './types'
@@ -121,8 +122,34 @@ function useCrmMutation<I, O>(projectId: string, send: (input: I) => Promise<O>)
   return useMutation({ mutationFn: send, onSuccess: readAgain, onError: () => { void readAgain() } })
 }
 
+/** An id for one request; the browser makes its own kind only on a secure origin. */
+function newRequestId(): string {
+  return 'randomUUID' in crypto ? crypto.randomUUID() : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+/**
+ * Creates with an id that stays with the opened form until something is saved, so sending again after a broken connection makes nothing
+ * twice. A 409 says that id is spent, as what was sent before was saved after all; the next try is a new request.
+ */
+function useCreate<O>(projectId: string, path: string) {
+  const request = useRef<string | null>(null)
+  return async (input: object): Promise<O> => {
+    request.current ??= newRequestId()
+    try {
+      const made = await call<O>('POST', path, { projectId, ...input, requestId: request.current })
+      request.current = null
+      return made
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) request.current = null
+      if (error instanceof ApiError && error.status === 0) throw new ApiError(0, '연결이 끊겼습니다. 적은 것은 그대로 있습니다. 다시 눌러도 한 번만 저장됩니다.')
+      throw error
+    }
+  }
+}
+
 export function useAddDeal(projectId: string) {
-  return useCrmMutation(projectId, (input: DealInput) => call<Deal>('POST', '/opportunities', { projectId, ...input }))
+  const create = useCreate<Deal>(projectId, '/opportunities')
+  return useCrmMutation(projectId, (input: DealInput) => create(input))
 }
 
 export function useChangeDeal(projectId: string) {
@@ -132,7 +159,8 @@ export function useChangeDeal(projectId: string) {
 
 
 export function useAddActivity(projectId: string) {
-  return useCrmMutation(projectId, (input: ActivityInput) => call<Activity>('POST', '/crm-activities', { projectId, ...input }))
+  const create = useCreate<Activity>(projectId, '/crm-activities')
+  return useCrmMutation(projectId, (input: ActivityInput) => create(input))
 }
 
 export function useFinishStep(projectId: string) {
@@ -147,9 +175,10 @@ export function useMoveStep(projectId: string) {
 
 /** Adds a contact, or changes `of` from the version it was read at. */
 export function useSaveContact(projectId: string) {
+  const create = useCreate<Contact>(projectId, '/crm-contacts')
   return useCrmMutation(projectId, ({ of, input }: { of: Contact | null; input: ContactInput }) => of
     ? call<Contact>('PUT', `/crm-contacts/${encodeURIComponent(of.contactId)}`, { projectId, ...input, expectedVersion: of.version })
-    : call<Contact>('POST', '/crm-contacts', { projectId, ...input }))
+    : create(input))
 }
 
 export function useCustomers(projectId: string) {
@@ -160,9 +189,10 @@ export function useCustomers(projectId: string) {
 
 /** Adds a customer, or changes `of` from the version it was read at. */
 export function useSaveCustomer(projectId: string) {
+  const create = useCreate<Customer>(projectId, '/crm-customers')
   return useCrmMutation(projectId, ({ of, input }: { of: Customer | null; input: CustomerInput }) => of
     ? call<Customer>('PUT', `/crm-customers/${encodeURIComponent(of.customerId)}`, { projectId, ...input, expectedVersion: of.version })
-    : call<Customer>('POST', '/crm-customers', { projectId, ...input }))
+    : create(input))
 }
 
 export function useImport(projectId: string, kind: 'crm-contacts' | 'crm-customers') {

@@ -142,6 +142,15 @@ export interface Settings {
   userId: string
 }
 
+/** What an import did, or on a trial would do; rows in the order sent. */
+export interface ImportResult {
+  saved: boolean
+  created: number
+  same: number
+  problems: number
+  rows: { row: number; status: 'new' | 'same' | 'problem'; message: string | null }[]
+}
+
 /** A customer kept here, without an ERP. */
 export interface Customer {
   customerId: string

@@ -118,6 +118,18 @@ class StandaloneIntegrationTest {
         assertThat(call("kim", put(dealPath), Map.of("partnerId", id, "title", "브래킷", "stage", "won", "expectedVersion", 0), 200).path("stage").asText())
             .isEqualTo("won");
 
+        // Many at once: a name that is here is skipped, a shared business number is pointed out, and one bad row keeps all out.
+        List<Map<String, String>> file = List.of(Map.of("customerName", "hanbit BUSAN"), Map.of("customerName", "다온전자", "businessNumber", "1234567891"),
+            Map.of("customerName", "새벽산업"), Map.of("customerName", "새벽산업"));
+        List<Map<String, String>> bad = new java.util.ArrayList<>(file);
+        bad.add(Map.of("customerName", "틀린번호", "businessNumber", "123-45-67890"));
+        assertThat(call("kim", post("/crm-customers/import"), Map.of("projectId", PROJECT, "rows", bad), 200).path("saved").asBoolean()).isFalse();
+        JsonNode imported = call("kim", post("/crm-customers/import"), Map.of("projectId", PROJECT, "rows", file), 200);
+        assertThat(imported.path("rows")).extracting(one -> one.path("status").asText()).containsExactly("same", "new", "new", "same");
+        assertThat(imported.path("rows").get(1).path("message").asText()).endsWith("has the same business number.");
+        assertThat(call("kim", post("/crm-customers/import"), Map.of("projectId", PROJECT, "rows", file), 200).path("created").asInt()).isZero();
+        jdbc.update("delete from crm_customer where customer_name in ('다온전자', '새벽산업')");
+
         // Switched off, it stays for the deals that point at it.
         Map<String, Object> off = customer("Hanbit Busan", null);
         off.put("active", false);

@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useContacts, usePartners, useSaveContact } from '../api/queries'
 import type { Contact } from '../api/types'
+import { CONTACT_COLUMNS } from '../model/csv'
 import { groupBy } from '../model/format'
 import { Dialog, Failure, Loading, messageOf, Problem } from './common'
+import { ImportDialog } from './ImportDialog'
 
 export function Contacts() {
   const { projectId = '' } = useParams()
@@ -11,6 +13,7 @@ export function Contacts() {
   const [text, setText] = useState('')
   const [off, setOff] = useState(false)
   const [editing, setEditing] = useState<Contact | 'new' | null>(null)
+  const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()
   const digits = needle.replace(/\D/g, '')
   const found = (contacts.data ?? []).filter((one) => (off || one.active) && (!needle
@@ -18,7 +21,8 @@ export function Contacts() {
     || (digits.length >= 3 && one.phone?.replace(/\D/g, '').includes(digits))))
   const groups = groupBy(found, (one) => one.partnerName ?? '이름을 알 수 없는 거래처').sort(([a], [b]) => a.localeCompare(b, 'ko'))
   return <main id="main" className="page narrow">
-    <div className="title"><h1>담당자</h1><button type="button" className="primary" onClick={() => setEditing('new')}>담당자 더하기</button></div>
+    <div className="title"><h1>담당자</h1><div className="row"><button type="button" onClick={() => setImporting(true)}>CSV로 가져오기</button>
+      <button type="button" className="primary" onClick={() => setEditing('new')}>담당자 더하기</button></div></div>
     <div className="row"><label className="grow"><span className="hidden">담당자 찾기</span>
       <input type="search" value={text} placeholder="이름, 거래처, 전화번호로 찾기" onChange={(event) => setText(event.target.value)} /></label>
     <label className="check"><input type="checkbox" checked={off} onChange={(event) => setOff(event.target.checked)} />끈 담당자도</label></div>
@@ -30,6 +34,7 @@ export function Contacts() {
               {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p>
             {one.note && <p className="hint">{one.note}</p>}</div>
           <button type="button" aria-label={`${one.contactName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul></section>)}
+    {importing && <ImportDialog projectId={projectId} kind="crm-contacts" title="담당자 가져오기" columns={CONTACT_COLUMNS} onClose={() => setImporting(false)} />}
     {editing && <ContactForm projectId={projectId} of={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
   </main>
 }

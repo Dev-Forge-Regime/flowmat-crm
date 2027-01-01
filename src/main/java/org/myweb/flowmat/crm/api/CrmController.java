@@ -2,6 +2,7 @@ package org.myweb.flowmat.crm.api;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.myweb.flowmat.crm.api.dto.request.ContactImportRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
@@ -16,10 +17,12 @@ import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityPageResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
+import org.myweb.flowmat.crm.application.ContactImportService;
 import org.myweb.flowmat.crm.application.CrmService;
 import org.myweb.flowmat.crm.application.ForecastService;
 import org.myweb.flowmat.crm.application.OpportunitySearchService;
 import org.myweb.flowmat.crm.global.ApiResponse;
+import org.myweb.flowmat.crm.global.ImportResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,6 +41,7 @@ public class CrmController {
     private final CrmService crm;
     private final OpportunitySearchService opportunitySearch;
     private final ForecastService forecasts;
+    private final ContactImportService contactImports;
 
     @GetMapping("/crm-contacts")
     public ApiResponse<List<CrmContactResponse>> contacts(@RequestParam(value = "projectId", required = false) String projectId,
@@ -48,6 +52,12 @@ public class CrmController {
     @PostMapping("/crm-contacts")
     public ApiResponse<CrmContactResponse> addContact(@RequestBody(required = false) CrmContactRequest request) {
         return ApiResponse.ok(crm.addContact(request));
+    }
+
+    /** Adds many contacts at once, all or none; a trial says what would happen. */
+    @PostMapping("/crm-contacts/import")
+    public ApiResponse<ImportResponse> importContacts(@RequestBody(required = false) ContactImportRequest request) {
+        return ApiResponse.ok(contactImports.importRows(request));
     }
 
     @PutMapping("/crm-contacts/{contactId}")

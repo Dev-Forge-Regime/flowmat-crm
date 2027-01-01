@@ -3,7 +3,9 @@ import { Navigate, useParams } from 'react-router-dom'
 import { useCustomers, useSaveCustomer, useSettings } from '../api/queries'
 import type { Customer } from '../api/types'
 import { businessNumberProblem, sameNumber } from '../model/businessNumber'
+import { CUSTOMER_COLUMNS } from '../model/csv'
 import { Dialog, Failure, Loading, messageOf, Problem } from './common'
+import { ImportDialog } from './ImportDialog'
 
 /** The customers kept here without an ERP; with one they are the ERP's, and there is no such screen. */
 export function Customers() {
@@ -18,12 +20,14 @@ function List({ projectId }: { projectId: string }) {
   const [text, setText] = useState('')
   const [off, setOff] = useState(false)
   const [editing, setEditing] = useState<Customer | 'new' | null>(null)
+  const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()
   const digits = needle.replace(/\D/g, '')
   const found = (customers.data ?? []).filter((one) => (off || one.active) && (!needle || one.customerName.toLowerCase().includes(needle)
     || (digits.length >= 3 && [one.businessNumber, one.phone].some((value) => value?.replace(/\D/g, '').includes(digits)))))
   return <main id="main" className="page narrow">
-    <div className="title"><h1>고객</h1><button type="button" className="primary" onClick={() => setEditing('new')}>고객 더하기</button></div>
+    <div className="title"><h1>고객</h1><div className="row"><button type="button" onClick={() => setImporting(true)}>CSV로 가져오기</button>
+      <button type="button" className="primary" onClick={() => setEditing('new')}>고객 더하기</button></div></div>
     <div className="row"><label className="grow"><span className="hidden">고객 찾기</span>
       <input type="search" value={text} placeholder="이름, 번호로 찾기" onChange={(event) => setText(event.target.value)} /></label>
     <label className="check"><input type="checkbox" checked={off} onChange={(event) => setOff(event.target.checked)} />끈 고객도</label></div>
@@ -34,6 +38,7 @@ function List({ projectId }: { projectId: string }) {
           <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
             {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p></div>
         <button type="button" aria-label={`${one.customerName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul>}
+    {importing && <ImportDialog projectId={projectId} kind="crm-customers" title="고객 가져오기" columns={CUSTOMER_COLUMNS} onClose={() => setImporting(false)} />}
     {editing && <CustomerForm projectId={projectId} of={editing === 'new' ? null : editing} known={customers.data ?? []} onClose={() => setEditing(null)} />}
   </main>
 }

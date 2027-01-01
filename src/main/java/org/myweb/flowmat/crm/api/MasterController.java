@@ -11,7 +11,9 @@ import org.myweb.flowmat.crm.flowmat.PartnerQuery;
 import org.myweb.flowmat.crm.flowmat.PartnerView;
 import org.myweb.flowmat.crm.global.ApiResponse;
 import org.myweb.flowmat.crm.global.Fields;
+import org.myweb.flowmat.crm.global.ImportResponse;
 import org.myweb.flowmat.crm.local.CrmMaster;
+import org.myweb.flowmat.crm.local.CustomerImportRequest;
 import org.myweb.flowmat.crm.local.CustomerRequest;
 import org.myweb.flowmat.crm.local.CustomerResponse;
 import org.myweb.flowmat.crm.local.CustomerService;
@@ -70,6 +72,12 @@ public class MasterController {
     @PostMapping("/crm-customers")
     public ApiResponse<CustomerResponse> addCustomer(@RequestBody(required = false) CustomerRequest request) {
         return ApiResponse.ok(customers.add(request));
+    }
+
+    /** Adds many customers at once, all or none; a trial says what would happen. */
+    @PostMapping("/crm-customers/import")
+    public ApiResponse<ImportResponse> importCustomers(@RequestBody(required = false) CustomerImportRequest request) {
+        return ApiResponse.ok(customers.importRows(request));
     }
 
     @PutMapping("/crm-customers/{customerId}")

@@ -105,17 +105,22 @@ public class CrmService {
         String project = Fields.required(request.projectId(), "projectId");
         access.requireProjectWriteAccess(project);
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
+        CrmContact saved = contacts.saveAndFlush(newContact(project, partner, request, user.requireId()));
+        return contact(saved, partnerNames(project));
+    }
+
+    /** A contact as the request has it, checked but not saved. */
+    CrmContact newContact(String project, PartnerView partner, CrmContactRequest request, String userId) {
         CrmContact contact = new CrmContact();
         contact.setContactId(ids.generate());
         contact.setProjectId(project);
         contact.setPartnerId(partner.partnerId());
         contact.setActive(request.active() == null || request.active());
         contact.setVersion(0);
-        contact.setCreatedBy(user.requireId());
+        contact.setCreatedBy(userId);
         contact.setCreatedAt(now());
         fill(contact, request);
-        CrmContact saved = contacts.saveAndFlush(contact);
-        return contact(saved, partnerNames(project));
+        return contact;
     }
 
     /** Changes a contact whole from the version the form loaded; its partner stays. */

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { dealInput } from '../model/deal'
 import { call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, FollowUp, Forecast, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -161,4 +161,9 @@ export function useSaveCustomer(projectId: string) {
   return useCrmMutation(projectId, ({ of, input }: { of: Customer | null; input: CustomerInput }) => of
     ? call<Customer>('PUT', `/crm-customers/${encodeURIComponent(of.customerId)}`, { projectId, ...input, expectedVersion: of.version })
     : call<Customer>('POST', '/crm-customers', { projectId, ...input }))
+}
+
+export function useImport(projectId: string, kind: 'crm-contacts' | 'crm-customers') {
+  return useCrmMutation(projectId, (input: { rows: Record<string, string>[]; dryRun: boolean }) =>
+    call<ImportResult>('POST', `/${kind}/import`, { projectId, ...input }))
 }

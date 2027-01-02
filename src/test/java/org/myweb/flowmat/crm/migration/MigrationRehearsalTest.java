@@ -121,7 +121,8 @@ class MigrationRehearsalTest {
         }
         assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "crm_activity -> project",
             "crm_contact -> project", "opportunity -> project", "opportunity_line -> opportunity"), foreignKeys(FLOWMAT));
-        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "opportunity_change -> opportunity",
+        assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "crm_contact_merge -> crm_contact",
+            "crm_contact_merge -> crm_contact", "opportunity_change -> opportunity",
             "opportunity_line -> opportunity"), foreignKeys(CRM));
     }
 

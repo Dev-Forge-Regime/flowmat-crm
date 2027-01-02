@@ -12,6 +12,7 @@ import { DealList } from './ui/DealList'
 import { DealPage } from './ui/DealPage'
 import { ForecastPage } from './ui/Forecast'
 import { SearchBox, SearchPage } from './ui/Search'
+import { useDueCount } from './ui/dueCount'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
 
@@ -102,9 +103,10 @@ function ProjectFrame() {
   // The box starts again with what the address looks for, and empty once the search is left.
   const find = useSearchParams()[0].get('find') ?? ''
   const name = useProjects().data?.find((one) => one.projectId === projectId)?.projectName
+  const waiting = useDueCount(projectId, name ? `${name} · 영업 관리` : '영업 관리')
   return <><Header>
     <Link className="brand" to="/">{name ?? '영업 관리'}</Link>
-    <nav aria-label="화면"><NavLink to="today">오늘 할 일</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="forecast">예측</NavLink><NavLink to="contacts">담당자</NavLink>
+    <nav aria-label="화면"><NavLink to="today">오늘 할 일{waiting > 0 && <> <span className="badge" aria-hidden="true">{waiting}</span><span className="hidden">{waiting}건 남음</span></>}</NavLink><NavLink to="board">영업 단계</NavLink><NavLink to="forecast">예측</NavLink><NavLink to="contacts">담당자</NavLink>
       {local && <NavLink to="customers">고객</NavLink>}</nav>
     <SearchBox key={find} projectId={projectId} />
   </Header><Outlet key={projectId} /></>

@@ -4,7 +4,7 @@ import { withQuery } from '../api/http'
 import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
-import { attention, changeText, dealInput, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
+import { attention, changeText, dealInput, dueFor, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
 import { addDays, closeRange, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
@@ -126,4 +126,9 @@ it('gives the days of a month, over a year end too', () => {
   expect(closeRange('this', '2028-02-10')).toEqual({ closeFrom: '2028-02-01', closeTo: '2028-02-29' })
   expect(closeRange('next', '2026-12-31')).toEqual({ closeFrom: '2027-01-01', closeTo: '2027-01-31' })
   expect(closeRange('none')).toEqual({ undated: 'true' })
+})
+
+it('counts the steps of one person that are due', () => {
+  const step = (ownerId: string, nextStepOn: string | null) => ({ ownerId, nextStepOn }) as Activity
+  expect(dueFor([step('kim', '2027-01-04'), step('kim', '2027-01-05'), step('kim', '2027-01-06'), step('kim', null), step('lee', '2027-01-01')], 'kim', '2027-01-05')).toBe(2)
 })

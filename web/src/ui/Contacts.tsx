@@ -5,6 +5,7 @@ import type { Contact } from '../api/types'
 import { CONTACT_COLUMNS } from '../model/csv'
 import { groupBy } from '../model/format'
 import { Dialog, Failure, Loading, messageOf, Problem } from './common'
+import { MergeDialog, MergesDialog } from './MergeContacts'
 import { ImportDialog } from './ImportDialog'
 
 export function Contacts() {
@@ -15,12 +16,17 @@ export function Contacts() {
   const [text, setText] = useState(asked.get('q') ?? '')
   const [off, setOff] = useState(asked.has('off'))
   const [editing, setEditing] = useState<Contact | 'new' | null>(null)
+  const [merging, setMerging] = useState<Contact | null>(null)
+  const [reading, setReading] = useState<Contact | null>(null)
   const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()
   const digits = needle.replace(/\D/g, '')
   const found = (contacts.data ?? []).filter((one) => (off || one.active) && (!needle
     || [one.contactName, one.partnerName, one.jobTitle, one.email].some((value) => value?.toLowerCase().includes(needle))
     || (digits.length >= 3 && one.phone?.replace(/\D/g, '').includes(digits))))
+  const whole = (contacts.data ?? []).filter((one) => !one.mergedInto)
+  const others = (of: Contact) => whole.filter((one) => one.partnerId === of.partnerId && one.contactId !== of.contactId)
+  const into = (of: Contact) => whole.find((one) => one.contactId === of.mergedInto)?.contactName
   const groups = groupBy(found, (one) => one.partnerName ?? '이름을 알 수 없는 거래처').sort(([a], [b]) => a.localeCompare(b, 'ko'))
   return <main id="main" className="page narrow">
     <div className="title"><h1>담당자</h1><div className="row"><button type="button" onClick={() => setImporting(true)}>CSV로 가져오기</button>
@@ -31,11 +37,16 @@ export function Contacts() {
     {contacts.isPending ? <Loading what="담당자" /> : contacts.isError ? <Failure error={contacts.error} retry={() => contacts.refetch()} />
       : found.length === 0 ? <p>{needle ? '찾는 담당자가 없습니다.' : '아직 담당자가 없습니다. 거래처에서 연락하는 사람을 더하세요.'}</p>
         : groups.map(([name, ones]) => <section key={name} aria-label={name}><h2>{name}</h2><ul className="plain steps">{ones.map((one) =>
-          <li key={one.contactId}><div><b>{one.contactName}</b>{one.jobTitle && ` ${one.jobTitle}`}{!one.active && <span className="hint"> · 꺼짐</span>}
+          <li key={one.contactId}><div><b>{one.contactName}</b>{one.jobTitle && ` ${one.jobTitle}`}{one.mergedInto ? <span className="hint"> · {into(one) ?? '다른 담당자'}에 합침</span> : !one.active && <span className="hint"> · 꺼짐</span>}
             <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
               {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p>
             {one.note && <p className="hint">{one.note}</p>}</div>
-          <button type="button" aria-label={`${one.contactName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul></section>)}
+          {!one.mergedInto && <div className="row end">
+            {contacts.data?.some((other) => other.mergedInto === one.contactId) && <button type="button" className="quiet" aria-label={`${one.contactName} 합친 기록`} onClick={() => setReading(one)}>합친 기록</button>}
+            {others(one).length > 0 && <button type="button" className="quiet" aria-label={`${one.contactName} 합치기`} onClick={() => setMerging(one)}>합치기</button>}
+            <button type="button" aria-label={`${one.contactName} 고치기`} onClick={() => setEditing(one)}>고치기</button></div>}</li>)}</ul></section>)}
+    {merging && <MergeDialog projectId={projectId} kept={whole.find((one) => one.contactId === merging.contactId) ?? merging} others={others(merging)} onClose={() => setMerging(null)} />}
+    {reading && <MergesDialog projectId={projectId} of={reading} onClose={() => setReading(null)} />}
     {importing && <ImportDialog projectId={projectId} kind="crm-contacts" title="담당자 가져오기" columns={CONTACT_COLUMNS} onClose={() => setImporting(false)} />}
     {editing && <ContactForm projectId={projectId} of={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
   </main>

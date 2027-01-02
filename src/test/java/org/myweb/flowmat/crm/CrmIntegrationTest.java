@@ -153,7 +153,7 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post("/crm-customers"), Map.of("projectId", project, "customerName", "New"), 409);
 
         // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
-        assertEquals(4, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
+        assertEquals(6, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "
             + "and confrelid::regclass::text not in ('crm_contact', 'opportunity')", Integer.class));
     }
@@ -612,6 +612,106 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post(path + "/done"), null, 200);
         call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", "2027-01-20"), 409);
         assertEquals(3, call(OWNER, get("/crm-activities").param("projectId", project), null, 200).size());
+    }
+
+    /** Two contacts become one: activities move, nothing is overwritten unasked, and what was there before stays readable. */
+    @Test
+    void twoContactsAreMergedIntoOne() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "merge-" + tag;
+        String partner = "bakery-m-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.member(project, "viewer-" + tag, "viewer");
+        flowMat.partner(project, partner, "Bakery", true);
+        flowMat.partner(project, partner + "-2", "Mill", true);
+        Map<String, Object> first = contact(project, partner, "Kim", "kim@example.com", null);
+        first.put("jobTitle", null);
+        String kept = call(OWNER, post("/crm-contacts"), first, 200).path("contactId").asText();
+        Map<String, Object> second = contact(project, partner, "Kim", "old@example.com", null);
+        second.put("note", "Calls after three");
+        String merged = call(OWNER, post("/crm-contacts"), second, 200).path("contactId").asText();
+        String third = call(OWNER, post("/crm-contacts"), contact(project, partner, "Lee", null, null), 200).path("contactId").asText();
+        String elsewhere = call(OWNER, post("/crm-contacts"), contact(project, partner + "-2", "Kim", null, null), 200).path("contactId").asText();
+        String mine = call(OWNER, post("/crm-activities"), activity(project, partner, kept, null, "Mine"), 200).path("activityId").asText();
+        String moved = call(OWNER, post("/crm-activities"), activity(project, partner, merged, null, "Moved"), 200).path("activityId").asText();
+
+        Map<String, Object> body = new HashMap<>(Map.of("keptId", kept, "keptVersion", 0, "mergedId", merged, "mergedVersion", 0));
+        // Both have an e-mail: nobody's is overwritten unasked.
+        call(OWNER, post("/crm-contacts/merge"), body, 400);
+        body.put("choices", Map.of("email", "merged"));
+        call("viewer-" + tag, post("/crm-contacts/merge"), body, 403);
+        for (Map<String, Object> wrong : List.of(Map.<String, Object>of("mergedId", elsewhere), Map.<String, Object>of("mergedId", kept), Map.<String, Object>of("mergedId", "none"))) {
+            Map<String, Object> bad = new HashMap<>(body);
+            bad.putAll(wrong);
+            call(OWNER, post("/crm-contacts/merge"), bad, 400);
+        }
+        Map<String, Object> stale = new HashMap<>(body);
+        stale.put("mergedVersion", 3);
+        call(OWNER, post("/crm-contacts/merge"), stale, 409);
+        assertEquals(0, call(OWNER, get("/crm-contacts/" + kept + "/merges"), null, 200).size());
+
+        body.put("requestId", "merge-" + tag);
+        JsonNode one = call(OWNER, post("/crm-contacts/merge"), body, 200);
+        assertEquals("old@example.com", one.path("email").asText());
+        assertEquals("Buyer", one.path("jobTitle").asText());
+        assertEquals("Calls after three", one.path("note").asText());
+        // Sent again it changes nothing more, and another try is refused.
+        assertEquals(one, call(OWNER, post("/crm-contacts/merge"), body, 200));
+        body.put("requestId", null);
+        call(OWNER, post("/crm-contacts/merge"), body, 409);
+
+        for (JsonNode activity : call(OWNER, get("/crm-activities").param("projectId", project), null, 200)) {
+            assertEquals(kept, activity.path("contactId").asText());
+        }
+        JsonNode record = call("viewer-" + tag, get("/crm-contacts/" + kept + "/merges"), null, 200);
+        assertEquals(1, record.size());
+        assertEquals("kim@example.com", record.get(0).path("kept").path("email").asText());
+        assertEquals("old@example.com", record.get(0).path("merged").path("email").asText());
+        assertTrue(record.get(0).path("merged").path("active").asBoolean());
+        assertEquals(1, record.get(0).path("activities").size());
+        assertEquals(moved, record.get(0).path("activities").get(0).path("activityId").asText());
+        assertTrue(!mine.equals(moved));
+        assertEquals(OWNER, record.get(0).path("mergedBy").asText());
+        call("unrelated-user", get("/crm-contacts/" + kept + "/merges"), null, 403);
+
+        // The merged one is still there, switched off and pointing at the other; it is changed no more, and nothing new is written to it.
+        for (JsonNode contact : call(OWNER, get("/crm-contacts").param("projectId", project), null, 200)) {
+            boolean gone = contact.path("contactId").asText().equals(merged);
+            assertEquals(!gone, contact.path("active").asBoolean());
+            assertEquals(gone ? kept : "null", contact.path("mergedInto").asText());
+        }
+        call(OWNER, put("/crm-contacts/" + merged), contact(project, partner, "Kim", null, 1L), 409);
+        call(OWNER, post("/crm-activities"), activity(project, partner, merged, null, "Late"), 409);
+
+        // No chains: not from or into a merged one, nor one that took another in.
+        Map<String, Object> chain = new HashMap<>(Map.of("choices", Map.of("contactName", "kept", "email", "kept", "note", "kept", "phone", "kept", "jobTitle", "kept")));
+        for (String[] pair : new String[][] {{third, merged}, {merged, third}, {third, kept}}) {
+            chain.putAll(Map.of("keptId", pair[0], "keptVersion", pair[0].equals(third) ? 0 : 1, "mergedId", pair[1], "mergedVersion", pair[1].equals(third) ? 0 : 1));
+            call(OWNER, post("/crm-contacts/merge"), chain, 409);
+        }
+
+        // The same two both ways at once: one goes through, the other finds it done.
+        String left = call(OWNER, post("/crm-contacts"), contact(project, partner, "Park", null, null), 200).path("contactId").asText();
+        String right = call(OWNER, post("/crm-contacts"), contact(project, partner, "Park", null, null), 200).path("contactId").asText();
+        java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        List<java.util.concurrent.Callable<Integer>> both = List.of(List.of(left, right), List.of(right, left)).stream()
+            .<java.util.concurrent.Callable<Integer>>map(pair -> () -> {
+                int status = mvc.perform(post("/crm-contacts/merge").header("Authorization", "Bearer " + OWNER).contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsBytes(Map.of("keptId", pair.get(0), "keptVersion", 0, "mergedId", pair.get(1), "mergedVersion", 0))))
+                    .andReturn().getResponse().getStatus();
+                return status == 200 ? done.incrementAndGet() : status;
+            }).toList();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            List<Integer> answers = new java.util.ArrayList<>();
+            for (var answer : pool.invokeAll(both)) {
+                answers.add(answer.get());
+            }
+            assertTrue(answers.containsAll(List.of(1, 409)), answers.toString());
+        }
+
+        chain.putAll(Map.of("keptId", kept, "keptVersion", 1, "mergedId", third, "mergedVersion", 0));
+        assertEquals("Kim", call(OWNER, post("/crm-contacts/merge"), chain, 200).path("contactName").asText());
+        assertEquals(2, call(OWNER, get("/crm-contacts/" + kept + "/merges"), null, 200).size());
     }
 
     private static Map<String, Object> contact(String project, String partner, String name, String email, Long expectedVersion) {

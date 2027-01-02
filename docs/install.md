@@ -18,6 +18,11 @@ docker compose -f deploy/compose.example.yaml --env-file deploy/.env up -d --wai
 People use `SITE` for both: FlowMat at `/`, the CRM at `/crm/`. They sign in to FlowMat there, because the CRM uses the sign-in of
 the same address.
 
+> [!CAUTION]
+> FlowMat has a CRM of its own that uses the same API paths. Once the proxy sends `/api/crm-*` and `/api/opportunities` here, its
+> screens show this service's database too. What was written before is still in FlowMat's database but no longer on any screen. If
+> anyone has used it, copy the data first: [migration.md](migration.md).
+
 - Keep a copy of `deploy/.env` where you keep other secrets. Postgres takes `CRM_DB_PASSWORD` only when its volume is new; changing
   the file later does not change the database.
 - Give each version a tag of its own (`flowmat-crm:2027-01-05`) and name it in `CRM_IMAGE`, so the one before is still there.

@@ -55,7 +55,7 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
       <section aria-labelledby="deal-info"><h2 id="deal-info">기회 정보</h2>
         {overtaken && <div role="alert" className="problem"><p>그사이 다른 사람이 이 기회를 고쳤습니다. 지금 내용을 불러오면 여기에 적은 것은 없어집니다.</p>
           <button type="button" onClick={() => setDirty(false)}>지금 내용 불러오기</button></div>}
-        <DealForm key={base.version} projectId={projectId} deal={base} dirty={dirty} onDirty={setDirty} />
+        <DealForm key={base.version} projectId={projectId} deal={base} moving={change.isPending} dirty={dirty} onDirty={setDirty} />
       </section>
     </div>
     {losing && <LostDialog deal={deal} onClose={() => setLosing(false)} onLost={(lost) => move('lost', lost)} />}
@@ -68,7 +68,7 @@ function formOf(deal: Deal) {
     closeOn: deal.expectedCloseOn ?? '', note: deal.note ?? '', lines: lineForms(deal.lines) }
 }
 
-function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal: Deal; dirty: boolean; onDirty: (dirty: boolean) => void }) {
+function DealForm({ projectId, deal, moving, dirty, onDirty }: { projectId: string; deal: Deal; moving: boolean; dirty: boolean; onDirty: (dirty: boolean) => void }) {
   const partners = usePartners(projectId)
   const items = useItems(projectId)
   const settings = useSettings().data
@@ -100,6 +100,8 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
       expectedCloseOn: form.closeOn || null, note: form.note.trim() || null, lines: parsed.lines,
       ownerId: form.ownerId || undefined } }, { onSuccess: () => onDirty(false) })
   }}>
+    {/* A save is finished once the lists are read again, and the form is filled anew then: what was typed meanwhile would be lost. */}
+    <fieldset disabled={moving || change.isPending}>
     <label>고객<select value={form.partnerId} disabled={deal.orderNumber !== null} onChange={(event) => set({ partnerId: event.target.value })}>
       {!customers.some((one) => one.partnerId === form.partnerId) && <option value={form.partnerId}>{deal.partnerName ?? form.partnerId}</option>}
       {customers.map((one) => <option key={one.partnerId} value={one.partnerId}>{one.partnerName}</option>)}
@@ -136,6 +138,7 @@ function DealForm({ projectId, deal, dirty, onDirty }: { projectId: string; deal
     <p className="row end">
       <button type="button" disabled={!dirty} onClick={() => { setForm(formOf(deal)); setProblem(null); change.reset(); onDirty(false) }}>되돌리기</button>
       <button type="submit" className="primary" disabled={!dirty || change.isPending}>저장</button></p>
+    </fieldset>
   </form>
 }
 

@@ -98,8 +98,10 @@ public class CrmController {
     @GetMapping("/crm-activities")
     public ApiResponse<List<CrmActivityResponse>> activities(@RequestParam(value = "projectId", required = false) String projectId,
                                                              @RequestParam(value = "partnerId", required = false) String partnerId,
-                                                             @RequestParam(value = "opportunityId", required = false) String opportunityId) {
-        return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId));
+                                                             @RequestParam(value = "opportunityId", required = false) String opportunityId,
+                                                             @RequestParam(value = "limit", required = false) Integer limit,
+                                                             @RequestParam(value = "page", required = false) Integer page) {
+        return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId, limit, page));
     }
 
     /** Next steps not done yet, earliest first (FlowMat ADR-060 decision 6). */

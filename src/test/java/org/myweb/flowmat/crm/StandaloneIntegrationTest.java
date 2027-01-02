@@ -127,6 +127,26 @@ class StandaloneIntegrationTest {
         assertThat(call("viewer", get("/opportunities/list").param("projectId", PROJECT).param("partnerId", id), null, 200).path("count").asInt()).isEqualTo(1);
         assertThat(call("viewer", get("/crm-activities").param("projectId", PROJECT).param("partnerId", id), null, 200)).hasSize(1);
         assertThat(call("kim", get("/opportunities/list").param("projectId", "other").param("partnerId", id), null, 200).path("count").asInt()).isZero();
+        for (String list : List.of("/crm-activities", "/crm-contacts")) {
+            assertThat(call("kim", get(list).param("projectId", "other").param("partnerId", id), null, 200)).as(list).isEmpty();
+            call("viewer", get(list).param("projectId", "other").param("partnerId", id), null, 403);
+        }
+
+        // What was written down is read in parts that are the whole cut up, those of one day by when they were written.
+        for (int i = 0; i < 4; i++) {
+            call("kim", post("/crm-activities"), Map.of("projectId", PROJECT, "partnerId", id, "kind", "call", "happenedOn", i < 2 ? "2026-12-01" : "2027-01-01",
+                "summary", "통화 " + i), 200);
+        }
+        JsonNode whole = call("viewer", get("/crm-activities").param("projectId", PROJECT).param("partnerId", id), null, 200);
+        assertThat(whole).extracting(one -> one.path("summary").asText()).containsExactly("통화 3", "통화 2", "통화", "통화 1", "통화 0");
+        List<JsonNode> parts = new java.util.ArrayList<>();
+        for (String page : List.of("0", "1", "2")) {
+            call("viewer", get("/crm-activities").param("projectId", PROJECT).param("partnerId", id).param("limit", "2").param("page", page), null, 200).forEach(parts::add);
+        }
+        assertThat(parts).containsExactlyElementsOf(whole);
+        for (String[] bad : new String[][] {{"limit", "0"}, {"limit", "201"}, {"page", "1"}}) {
+            call("viewer", get("/crm-activities").param("projectId", PROJECT).param(bad[0], bad[1]), null, 400);
+        }
         call("viewer", get("/opportunities/list").param("projectId", "other").param("partnerId", id), null, 403);
 
         // There are no items or quotes to point at.

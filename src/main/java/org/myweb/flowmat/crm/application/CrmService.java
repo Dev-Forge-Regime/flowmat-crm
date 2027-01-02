@@ -53,6 +53,9 @@ import org.myweb.flowmat.crm.global.IdGenerator;
 import org.myweb.flowmat.crm.global.paging.ListPredicates;
 import org.myweb.flowmat.crm.global.CreateRequests;
 import org.myweb.flowmat.crm.global.DocumentNumbers;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -75,6 +78,8 @@ public class CrmService {
     private static final String KEY = "opportunity|";
     private static final int MAX_LINES = 200;
     private static final int MAX_BULK = 200;
+    private static final int MAX_ACTIVITIES = 200;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("happenedOn"), Sort.Order.desc("createdAt"), Sort.Order.desc("activityId"));
     private static final int SCALE = 4;
     private static final int MAX_INTEGER_DIGITS = 10;
 
@@ -183,17 +188,21 @@ public class CrmService {
 
     // Activities and follow-ups (decisions 3 and 6).
 
-    /** What happened, newest first; a partner or an opportunity keeps only theirs. */
-    public List<CrmActivityResponse> activities(String projectId, String partnerId, String opportunityId) {
+    /** What happened, newest first; a partner or an opportunity keeps only theirs. With a limit, that many of them from a page on, from 0. */
+    public List<CrmActivityResponse> activities(String projectId, String partnerId, String opportunityId, Integer limit, Integer page) {
         String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("projectId", project);
         wanted.put("partnerId", Fields.blank(partnerId) ? null : partnerId.trim());
         wanted.put("opportunityId", Fields.blank(opportunityId) ? null : opportunityId.trim());
-        return activityResponses(project, activities.findAll((root, query, cb) -> ListPredicates.equal(cb, root, wanted)).stream()
-            .sorted(Comparator.comparing(CrmActivity::getHappenedOn).thenComparing(CrmActivity::getCreatedAt).reversed())
-            .toList());
+        int at = page == null ? 0 : page;
+        if (limit == null ? page != null : limit < 1 || limit > MAX_ACTIVITIES || at < 0 || at > 100_000) {
+            throw Fields.bad("limit is 1 to " + MAX_ACTIVITIES + ", and page is 0 or more with a limit.");
+        }
+        Specification<CrmActivity> theirs = (root, query, cb) -> ListPredicates.equal(cb, root, wanted);
+        return activityResponses(project, limit == null ? activities.findAll(theirs, NEWEST_FIRST)
+            : activities.findBy(theirs, query -> query.slice(PageRequest.of(at, limit, NEWEST_FIRST))).getContent());
     }
 
     /** Next steps not done yet, the earliest date first and those with no date last. */

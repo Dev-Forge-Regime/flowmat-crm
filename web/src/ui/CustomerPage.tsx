@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useContacts, useCustomers, useNameOf, usePartnerActivities, usePartnerDeals, usePartners, useSettings } from '../api/queries'
+import { useContacts, useCustomers, useFollowUps, useNameOf, usePartnerActivities, usePartnerDeals, usePartners, useSettings } from '../api/queries'
 import type { Activity, Contact, DealRow, Partner } from '../api/types'
 import { openWith, STAGE_NAMES } from '../model/deal'
 import { agoText, day, due, groupBy, month, won } from '../model/format'
@@ -11,7 +11,6 @@ import { NewDeal } from './NewDeal'
 import { Step } from './Step'
 import { LogForm, Past } from './Timeline'
 
-const RECENT = 20
 const CLOSED = 5
 
 const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`
@@ -34,7 +33,7 @@ function View({ projectId, partnerId, partner }: { projectId: string; partnerId:
   const activities = usePartnerActivities(projectId, partnerId)
   const [open, setOpen] = useState<'deal' | 'customer' | null>(null)
   const sums = openWith(deals.data?.items ?? [])
-  const last = activities.data?.[0]
+  const last = activities.data?.pages[0]?.[0]
   return <>
     <div className="title"><h1>{partner?.partnerName ?? '이름을 알 수 없는 고객'}</h1><div className="row">
       {own && <button type="button" onClick={() => setOpen('customer')}>고객 고치기</button>}
@@ -57,8 +56,8 @@ function View({ projectId, partnerId, partner }: { projectId: string; partnerId:
       </div>
       <section aria-labelledby="customer-timeline"><h2 id="customer-timeline">연락과 할 일</h2>
         {partner && <LogForm projectId={projectId} partnerId={partnerId} deals={sums.open} />}
-        {activities.isPending ? <Loading what="연락 기록" /> : activities.isError ? <Failure error={activities.error} retry={() => activities.refetch()} />
-          : <History projectId={projectId} rows={activities.data} deals={deals.data?.items ?? []} />}
+        <Ahead projectId={projectId} partnerId={partnerId} />
+        <History projectId={projectId} activities={activities} deals={deals.data?.items ?? []} />
       </section>
     </div>
     {open === 'deal' && <NewDeal projectId={projectId} partnerId={partnerId} onClose={() => setOpen(null)} />}
@@ -101,19 +100,35 @@ function Deals({ projectId, open, closed }: { projectId: string; open: DealRow[]
   </>
 }
 
-function History({ projectId, rows, deals }: { projectId: string; rows: Activity[]; deals: DealRow[] }) {
-  const [all, setAll] = useState(false)
-  const ahead = rows.filter((one) => one.nextStep && !one.nextStepDone).sort((a, b) => (a.nextStepOn ?? '9999').localeCompare(b.nextStepOn ?? '9999'))
+function Ahead({ projectId, partnerId }: { projectId: string; partnerId: string }) {
+  const steps = useFollowUps(projectId)
+  const here = (steps.data ?? []).filter((one) => one.partnerId === partnerId)
+  return <><h3>다음 할 일</h3>
+    {steps.isPending ? <Loading what="할 일" /> : steps.isError ? <Failure error={steps.error} retry={() => steps.refetch()} />
+      : here.length ? <ul className="plain steps">{here.map((one) => <Step key={one.activityId} projectId={projectId} activity={one} place="deal" />)}</ul>
+        : <p className="hint">남은 할 일이 없습니다. 연락을 적을 때 다음 할 일을 함께 적으세요.</p>}</>
+}
+
+function History({ projectId, activities, deals }: { projectId: string; activities: ReturnType<typeof usePartnerActivities>; deals: DealRow[] }) {
+  const rows = activities.data?.pages.flat() ?? []
+  const [asked, setAsked] = useState(false)
   const dealOf = (one: Activity) => one.opportunityId ? { to: `/p/${encodeURIComponent(projectId)}/deals/${encodeURIComponent(one.opportunityId)}`,
     title: deals.find((deal) => deal.opportunityId === one.opportunityId)?.title ?? one.opportunityNumber ?? '기회' } : undefined
-  return <>
-    <h3>다음 할 일</h3>
-    {ahead.length ? <ul className="plain steps">{ahead.map((one) => <Step key={one.activityId} projectId={projectId} activity={one} place="deal" />)}</ul>
-      : <p className="hint">남은 할 일이 없습니다. 연락을 적을 때 다음 할 일을 함께 적으세요.</p>}
-    <div className="title"><h3>지난 연락</h3>{rows.length > RECENT
-      && <button type="button" className="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `최근 ${RECENT}건만` : `${rows.length}건 모두 보기`}</button>}</div>
-    {rows.length === 0 && <p className="hint">아직 적은 연락이 없습니다.</p>}
-    {groupBy(all ? rows : rows.slice(0, RECENT), (one) => month(one.happenedOn)).map(([name, ones]) => <section key={name} aria-label={name}>
-      <h4>{name}</h4><ul className="plain timeline">{ones.map((one) => <Past key={one.activityId} activity={one} deal={dealOf(one)} />)}</ul></section>)}
+  return <><h3>지난 연락</h3>
+    {activities.isPending ? <Loading what="연락 기록" /> : !activities.data ? <Failure error={activities.error} retry={() => activities.refetch()} /> : <>
+      {rows.length === 0 && <p className="hint">아직 적은 연락이 없습니다.</p>}
+      {groupBy(rows, (one) => month(one.happenedOn)).map(([name, ones]) => <section key={name} aria-label={name}>
+        <h4>{name}</h4><ul className="plain timeline">{ones.map((one) => <Past key={one.activityId} activity={one} deal={dealOf(one)} />)}</ul></section>)}
+      {activities.isError && <Failure error={activities.error} retry={() => activities.isFetchNextPageError ? activities.fetchNextPage() : activities.refetch()} />}
+      {activities.hasNextPage ? <p><button type="button" aria-disabled={activities.isFetchingNextPage}
+        onClick={() => { setAsked(true); if (!activities.isFetchingNextPage) void activities.fetchNextPage() }}>{activities.isFetchingNextPage ? '불러오는 중…' : '지난 연락 더 보기'}</button></p>
+        : asked && <End />}</>}
   </>
+}
+
+/** Takes the keyboard from the button it replaces. */
+function End() {
+  const line = useRef<HTMLParagraphElement>(null)
+  useEffect(() => line.current?.focus(), [])
+  return <p ref={line} tabIndex={-1} className="hint">지난 연락을 모두 보였습니다.</p>
 }

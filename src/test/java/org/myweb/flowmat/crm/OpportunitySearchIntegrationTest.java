@@ -204,7 +204,10 @@ class OpportunitySearchIntegrationTest extends IntegrationTestSupport {
         assertThat(one.path("amount").decimalValue()).isEqualByComparingTo(sum(theirs, "expectedAmount"));
         assertThat(data("/opportunities/list", "projectId", project, "partnerId", "elsewhere-c1").path("items")).isEmpty();
         assertThat(status(request("/opportunities/list", "projectId", project, "partnerId", customer), "outsider")).isEqualTo(403);
-        assertThat(status(request("/crm-activities", "projectId", project, "partnerId", customer), "outsider")).isEqualTo(403);
+        for (String path : List.of("/crm-activities", "/crm-contacts", "/crm-partners", "/crm-follow-ups")) {
+            assertThat(status(request(path, "projectId", project, "partnerId", customer), "outsider")).as(path).isEqualTo(403);
+        }
+        assertThat(status(request("/crm-activities", "projectId", project, "partnerId", customer, "limit", "20"), "outsider")).isEqualTo(403);
 
         for (String[] bad : new String[][] {{"sort", "note"}, {"limit", "5001"}, {"page", "-1"}, {"stage", "maybe"}, {"closeFrom", "soon"}}) {
             assertThat(status(request("/opportunities/list", "projectId", project, bad[0], bad[1]), OWNER)).as(bad[0]).isEqualTo(400);

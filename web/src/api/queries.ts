@@ -138,11 +138,16 @@ export function usePartnerDeals(projectId: string, partnerId: string) {
   })
 }
 
-/** Everything written down with one customer, newest first, whichever deal it was for or none. */
+const ACTIVITY_PAGE = 20
+
+/** What was written down with one customer, newest first and a part at a time, whichever deal it was for or none. */
 export function usePartnerActivities(projectId: string, partnerId: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['crm', projectId, 'partner-activities', partnerId],
-    queryFn: () => call<Activity[]>('GET', withQuery('/crm-activities', { projectId, partnerId })),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => call<Activity[]>('GET',
+      withQuery('/crm-activities', { projectId, partnerId, limit: String(ACTIVITY_PAGE), page: String(pageParam) })),
+    getNextPageParam: (part, _, at) => part.length < ACTIVITY_PAGE ? null : at + 1,
   })
 }
 

@@ -16,6 +16,7 @@ import { SearchBox, SearchPage } from './ui/Search'
 import { useDueCount } from './ui/dueCount'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
+import { Week } from './ui/Week'
 
 // Coming back from another window counts as well as from another tab; on its own the library hears only the tab.
 focusManager.setEventListener((heard) => {
@@ -48,6 +49,7 @@ const router = createBrowserRouter([
       { path: 'customers', element: <Customers /> },
       { path: 'partners/:partnerId', element: <CustomerPage /> },
       { path: 'today', element: <Today /> },
+      { path: 'today/week', element: <Week /> },
       { path: 'search', element: <SearchPage /> },
     ] },
     { path: '*', element: <main className="page"><h1>없는 화면입니다</h1><Link to="/">처음으로</Link></main> },

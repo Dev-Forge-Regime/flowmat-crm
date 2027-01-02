@@ -11,4 +11,11 @@ public interface PartnerQuery {
 
     /** All of a project's partners, switched-off ones too, in no particular order. */
     List<PartnerView> list(String projectId);
+
+    /**
+     * Called first in a transaction that writes something to a partner: keeps it there until the transaction ends, or refuses one that is
+     * another one now. An ERP's partners are not held: nothing is moved between them here.
+     */
+    default void hold(String partnerId) {
+    }
 }

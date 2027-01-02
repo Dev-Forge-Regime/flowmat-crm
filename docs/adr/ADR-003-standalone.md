@@ -12,7 +12,7 @@ Date: 2027-01-01
 2. **A local customer is a name, a business number, a phone and an e-mail** (`crm_customer`, V3). No address, credit or payment terms: those are an ERP's.
    - Its id goes where a partner id goes, so contacts, activities and deals work unchanged behind `PartnerQuery`.
    - Names are unique in a project, ignoring case. A business number must pass its check digit. Two customers may share one, as branches do; the screen warns.
-   - Customers are switched off, not removed.
+   - Customers are switched off, not removed. Two that are one company can be made one (V9); the other stays and leads to it.
 3. **No items and no quotes in `local`.** A deal's amount is typed. Item lines and quote links are refused, and the screens leave them out.
 4. **Sign-in is still not ours.** `CurrentUser` (who) and `ProjectAccess` (which projects, read or write) are the seam. FlowMat answers both today, so a standalone CRM still needs FlowMat's accounts and projects, but not its ERP: in `local` a project with ERP switched off is served. An OIDC implementation of `CurrentUser` comes with the shared sign-in (FlowMat ADR-079 decision 9); it also needs a source of projects and roles.
 5. **The wrong master does not start.** Changing the setting on a database in use would leave deals pointing at customers the new master does not know. `MasterCheck` stops the service and names the setting.

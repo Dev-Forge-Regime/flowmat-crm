@@ -9,9 +9,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.myweb.flowmat.crm.access.CurrentUser;
 import org.myweb.flowmat.crm.access.ProjectAccess;
@@ -183,6 +187,200 @@ class StandaloneIntegrationTest {
         jdbc.update("update crm_contact set partner_id = 'an-erp-partner'");
         assertThatThrownBy(() -> new MasterCheck(new CrmMaster("local"), jdbc).run(null)).hasMessageContaining("made with erp");
         assertThatThrownBy(() -> new CrmMaster("both")).hasMessageContaining("erp or local");
+    }
+
+    /** Two customers become one: everything moves, nothing is overwritten unasked, and the one merged stays known without coming back. */
+    @Test
+    void twoCustomersAreMergedIntoOne() throws Exception {
+        String project = "merging";
+        flowMat.project(project, "kim");
+        flowMat.member(project, "viewer", "viewer");
+        flowMat.project("elsewhere", "kim");
+        JsonNode kept = add(project, "한빛기계", "123-45-67891", "02-111-2222");
+        JsonNode merged = add(project, "(주)한빛기계", null, "031-333-4444");
+        JsonNode third = add(project, "다온전자", null, null);
+        JsonNode foreign = add("elsewhere", "한빛기계", null, null);
+        String k = kept.path("customerId").asText();
+        String m = merged.path("customerId").asText();
+        for (String id : List.of(k, m)) {
+            call("kim", post("/crm-contacts"), Map.of("projectId", project, "partnerId", id, "contactName", "김민지"), 200);
+        }
+        String deal = call("kim", post("/opportunities"), Map.of("projectId", project, "partnerId", m, "title", "브래킷", "stage", "won"), 200).path("opportunityId").asText();
+        Object changedAt = jdbc.queryForList("select updated_at from opportunity where opportunity_id = ?", deal).get(0).get("updated_at");
+        JsonNode step = call("kim", post("/crm-activities"), Map.of("projectId", project, "partnerId", m, "kind", "call", "happenedOn", "2027-01-01", "summary", "통화",
+            "nextStep", "안부 전화", "nextStepOn", "2027-02-01", "repeatEvery", "month"), 200);
+        assertThat(call("viewer", get("/crm-customers/" + m + "/holdings"), null, 200).toString()).isEqualTo("{\"deals\":1,\"contacts\":1,\"activities\":1}");
+
+        // Refused: no right, another project's, itself, an old version, and a difference nobody decided.
+        Map<String, Object> merge = new HashMap<>(Map.of("keptId", k, "keptVersion", 0, "mergedId", m, "mergedVersion", 0, "requestId", "m-1",
+            "choices", Map.of("customerName", "merged", "phone", "kept")));
+        for (String who : List.of("viewer", "stranger")) {
+            call(who, post("/crm-customers/merge"), merge, 403);
+        }
+        for (String path : List.of("/merges", "/holdings")) {
+            call("stranger", get("/crm-customers/" + k + path), null, 403);
+            call("kim", get("/crm-customers/none" + path), null, 404);
+        }
+        call("kim", post("/crm-customers/merge"), null, 400);
+        call("kim", post("/crm-customers/merge"), with(merge, "mergedId", foreign.path("customerId").asText()), 400);
+        call("kim", post("/crm-customers/merge"), with(merge, "mergedId", k), 400);
+        call("kim", post("/crm-customers/merge"), with(merge, "mergedVersion", 4), 409);
+        call("kim", post("/crm-customers/merge"), with(merge, "choices", Map.of("phone", "kept")), 400);
+        assertThat(left(m)).isEqualTo(3);
+
+        JsonNode done = call("kim", post("/crm-customers/merge"), merge, 200);
+        assertThat(List.of(done.path("customerName").asText(), done.path("businessNumber").asText(), done.path("phone").asText()))
+            .containsExactly("(주)한빛기계", "123-45-67891", "02-111-2222");
+        // Sent again it answers the same and moves nothing more.
+        assertThat(call("kim", post("/crm-customers/merge"), merge, 200)).isEqualTo(done);
+        assertThat(left(m)).isZero();
+        assertThat(call("viewer", get("/opportunities/" + deal), null, 200).path("version").asInt()).isEqualTo(1);
+        assertThat(jdbc.queryForList("select updated_at from opportunity where opportunity_id = ?", deal).get(0).get("updated_at")).isEqualTo(changedAt);
+        // The two contacts of one name stay two, and what each customer was is kept with what moved.
+        assertThat(call("viewer", get("/crm-contacts").param("projectId", project).param("partnerId", k), null, 200)).hasSize(2);
+        JsonNode record = call("viewer", get("/crm-customers/" + k + "/merges"), null, 200).get(0);
+        assertThat(record.path("merged").path("phone").asText()).isEqualTo("031-333-4444");
+        assertThat(record.path("kept").path("customerName").asText()).isEqualTo("한빛기계");
+        assertThat(record.path("mergedBy").asText()).isEqualTo("kim");
+        assertThat(List.of(record.path("deals").size(), record.path("contacts").size(), record.path("activities").size())).containsExactly(1, 1, 1);
+
+        // It stays, off, pointing at the other, and takes nothing more.
+        JsonNode gone = StreamSupport.stream(call("viewer", get("/crm-customers").param("projectId", project), null, 200).spliterator(), false)
+            .filter(one -> one.path("customerId").asText().equals(m)).findFirst().orElseThrow();
+        assertThat(List.of(gone.path("mergedInto").asText(), gone.path("active").asText(), gone.path("customerName").asText())).containsExactly(k, "false", "한빛기계");
+        call("kim", put("/crm-customers/" + m), Map.of("customerName", "한빛기계", "active", true, "expectedVersion", 1), 409);
+        call("kim", post("/crm-contacts"), Map.of("projectId", project, "partnerId", m, "contactName", "이"), 409);
+        call("kim", post("/opportunities"), Map.of("projectId", project, "partnerId", m, "title", "새것"), 409);
+        call("kim", put("/opportunities/" + deal), Map.of("partnerId", m, "title", "브래킷", "stage", "won", "expectedVersion", 1), 409);
+        call("kim", post("/crm-activities"), Map.of("projectId", project, "partnerId", m, "kind", "call", "happenedOn", "2027-01-01", "summary", "통화"), 409);
+        // Neither into a third, nor as the one a third goes into; the one that took it in is not merged away.
+        String t = third.path("customerId").asText();
+        for (String[] pair : new String[][] {{t, "0", m, "1"}, {m, "1", t, "0"}, {t, "0", k, "1"}}) {
+            call("kim", post("/crm-customers/merge"), Map.of("keptId", pair[0], "keptVersion", Integer.parseInt(pair[1]), "mergedId", pair[2], "mergedVersion",
+                Integer.parseInt(pair[3]), "choices", Map.of("customerName", "kept")), 409);
+        }
+
+        // Found by what either was called and by either number, as one.
+        for (String text : List.of("한빛", "(주)한빛", "0313334444")) {
+            JsonNode partners = call("viewer", get("/crm-search").param("projectId", project).param("q", text), null, 200).path("partners");
+            assertThat(partners).as(text).extracting(one -> one.path("partnerId").asText()).containsExactly(k);
+        }
+
+        // A file that names either makes nobody, and one typed by hand is refused.
+        JsonNode file = call("kim", post("/crm-customers/import"), Map.of("projectId", project, "rows", List.of(Map.of("customerName", "한빛기계"),
+            Map.of("customerName", "(주)한빛기계"), Map.of("customerName", "한빛 부산", "businessNumber", "1234567891")), "dryRun", true), 200);
+        assertThat(file.path("rows")).extracting(one -> one.path("status").asText()).containsExactly("same", "same", "new");
+        assertThat(file.path("rows").get(2).path("message").asText()).startsWith("(주)한빛기계 has");
+        call("kim", post("/crm-customers"), Map.of("projectId", project, "customerName", "한빛기계"), 409);
+        // The name it gave up can be taken back by it alone.
+        assertThat(call("kim", put("/crm-customers/" + k), Map.of("customerName", "한빛기계", "expectedVersion", 1), 200).path("customerName").asText()).isEqualTo("한빛기계");
+
+        // The repeating step goes on with the other.
+        call("kim", post("/crm-activities/" + step.path("activityId").asText() + "/done"), null, 200);
+        assertThat(call("viewer", get("/crm-follow-ups").param("projectId", project), null, 200).path(0).path("partnerId").asText()).isEqualTo(k);
+    }
+
+    /** Whichever of the two has the lower id, and so is locked and written first, the kept one can take the other's name, and give it back. */
+    @Test
+    void theKeptCustomerTakesTheOthersName() throws Exception {
+        flowMat.project("naming", "kim");
+        for (boolean lowerKept : List.of(true, false)) {
+            List<JsonNode> pair = java.util.stream.Stream.of(add("naming", "가 " + lowerKept, null, null), add("naming", "나 " + lowerKept, null, null))
+                .sorted(java.util.Comparator.comparing(one -> one.path("customerId").asText())).toList();
+            JsonNode kept = pair.get(lowerKept ? 0 : 1);
+            JsonNode merged = pair.get(lowerKept ? 1 : 0);
+            String id = kept.path("customerId").asText();
+            assertThat(call("kim", post("/crm-customers/merge"), Map.of("keptId", id, "keptVersion", 0, "mergedId", merged.path("customerId").asText(), "mergedVersion", 0,
+                "choices", Map.of("customerName", "merged")), 200).path("customerName")).isEqualTo(merged.path("customerName"));
+            assertThat(call("kim", put("/crm-customers/" + id), Map.of("customerName", kept.path("customerName").asText(), "expectedVersion", 1), 200)
+                .path("customerName")).isEqualTo(kept.path("customerName"));
+        }
+    }
+
+    /** Written to the merged customer at the same moment, a record is moved or refused; none stays behind. */
+    @Test
+    void nothingIsLeftWithACustomerBeingMerged() throws Exception {
+        String project = "racing";
+        flowMat.project(project, "kim");
+        String k = add(project, "남는 곳", null, null).path("customerId").asText();
+        String m = add(project, "합칠 곳", null, null).path("customerId").asText();
+        String step = call("kim", post("/crm-activities"), Map.of("projectId", project, "partnerId", m, "kind", "call", "happenedOn", "2027-01-01", "summary", "통화",
+            "nextStep", "전화", "nextStepOn", "2027-02-01", "repeatEvery", "week"), 200).path("activityId").asText();
+        String deal = call("kim", post("/opportunities"), Map.of("projectId", project, "partnerId", k, "title", "옮길 것"), 200).path("opportunityId").asText();
+        Map<String, Object> merge = Map.of("keptId", k, "keptVersion", 0, "mergedId", m, "mergedVersion", 0, "choices", Map.of("customerName", "kept"));
+        try (var pool = Executors.newFixedThreadPool(8); var one = jdbc.getDataSource().getConnection(); var two = jdbc.getDataSource().getConnection()) {
+            // A writer that came first and has not finished: the merge waits for it, and then moves what it wrote.
+            one.setAutoCommit(false);
+            try (var sql = one.createStatement()) {
+                sql.execute("select 1 from crm_customer where customer_id = '" + m + "' for share");
+                sql.execute("insert into crm_activity (activity_id, project_id, partner_id, kind, happened_on, summary, created_by, created_at) values ('late-"
+                    + project + "', '" + project + "', '" + m + "', 'call', '2027-01-01', '늦게 적은 것', 'kim', now())");
+            }
+            Future<JsonNode> merging = pool.submit(() -> call("kim", post("/crm-customers/merge"), merge, 200));
+            waitFor(1);
+            assertThat(merging.isDone()).isFalse();
+
+            // Writers that come while the merge is under way; the second connection keeps it from finishing until all of them wait.
+            two.setAutoCommit(false);
+            try (var sql = two.createStatement()) {
+                sql.execute("select 1 from crm_activity where activity_id = '" + step + "' for update");
+            }
+            one.commit();
+            waitFor(1);
+            List<MockHttpServletRequestBuilder> late = List.of(post("/crm-contacts"), post("/crm-activities"), post("/opportunities"), put("/opportunities/" + deal),
+                post("/crm-contacts/import"), post("/crm-activities/" + step + "/done"));
+            List<Map<String, Object>> bodies = List.of(Map.of("projectId", project, "partnerId", m, "contactName", "이"),
+                Map.of("projectId", project, "partnerId", m, "kind", "call", "happenedOn", "2027-01-01", "summary", "통화"),
+                Map.of("projectId", project, "partnerId", m, "title", "새것"), Map.of("partnerId", m, "title", "옮길 것", "stage", "lead", "expectedVersion", 0),
+                Map.of("projectId", project, "rows", List.of(Map.of("partnerName", "합칠 곳", "contactName", "박"))), Map.of());
+            List<Future<JsonNode>> writing = new ArrayList<>();
+            for (int i = 0; i < late.size(); i++) {
+                int at = i;
+                writing.add(pool.submit(() -> call("kim", late.get(at), bodies.get(at), 409)));
+            }
+            waitFor(1 + late.size());
+            two.commit();
+            merging.get();
+            for (Future<JsonNode> each : writing) {
+                each.get();
+            }
+        }
+        assertThat(left(m)).isZero();
+        assertThat(jdbc.queryForObject("select partner_id from crm_activity where activity_id = 'late-racing'", String.class)).isEqualTo(k);
+        assertThat(jdbc.queryForObject("select count(*) from crm_contact where project_id = ?", Integer.class, project)).isZero();
+        // Refused once, the step is finished with the customer it has now.
+        call("kim", post("/crm-activities/" + step + "/done"), null, 200);
+        assertThat(left(m)).isZero();
+    }
+
+    /** Until this many of the database's connections wait for a lock. */
+    private void waitFor(int waiting) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            if (jdbc.queryForObject("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()", Integer.class) >= waiting) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Nothing waits: " + jdbc.queryForList("select state, wait_event_type, query from pg_stat_activity where datname = current_database()"));
+    }
+
+    private int left(String customerId) {
+        return jdbc.queryForObject("select (select count(*) from opportunity where partner_id = :id) + (select count(*) from crm_contact where partner_id = :id) "
+            .replace(":id", "'" + customerId + "'") + "+ (select count(*) from crm_activity where partner_id = '" + customerId + "')", Integer.class);
+    }
+
+    private JsonNode add(String project, String name, String number, String phone) throws Exception {
+        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "customerName", name));
+        body.put("businessNumber", number);
+        body.put("phone", phone);
+        return call("kim", post("/crm-customers"), body, 200);
+    }
+
+    private static Map<String, Object> with(Map<String, Object> body, String key, Object value) {
+        Map<String, Object> changed = new HashMap<>(body);
+        changed.put(key, value);
+        changed.remove("requestId");
+        return changed;
     }
 
     private static Map<String, Object> customer(String name, String number) {

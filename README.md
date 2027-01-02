@@ -15,7 +15,7 @@ FlowMat의 CRM-lite(거래처 담당자, 연락 기록과 다음 할 일, 영업
 | `src/main/java/org/myweb/flowmat/crm/access` | 로그인한 사람과 프로젝트 권한의 인터페이스(`CurrentUser`, `ProjectAccess`). 지금은 FlowMat이 답하고 나중에 OIDC로 바꿀 수 있다 |
 | `src/main/java/org/myweb/flowmat/crm/local` | ERP 없이 쓸 때의 최소 고객 기록([ADR-003](docs/adr/ADR-003-standalone.md)) |
 | `src/main/java/org/myweb/flowmat/crm/migration` | FlowMat DB → 이 DB 데이터 이전 도구([절차](docs/migration.md)) |
-| `src/main/resources/db/migration` | `V1`은 `crm_contact`, `opportunity`, `crm_activity`. `V2`는 기회의 확률과 품목 줄(`opportunity_line`), 쪽 색인. `V3`은 단독 모드의 `crm_customer`, `V4`는 기회가 바뀐 기록(`opportunity_change`), `V5`는 실주 사유의 구분, `V6`은 다시 보낸 요청이 만든 것(`create_request`), `V7`은 합친 담당자의 기록(`crm_contact_merge`), `V8`은 되풀이하는 할 일(`crm_activity`의 `repeat_*`) |
+| `src/main/resources/db/migration` | `V1`은 `crm_contact`, `opportunity`, `crm_activity`. `V2`는 기회의 확률과 품목 줄(`opportunity_line`), 쪽 색인. `V3`은 단독 모드의 `crm_customer`, `V4`는 기회가 바뀐 기록(`opportunity_change`), `V5`는 실주 사유의 구분, `V6`은 다시 보낸 요청이 만든 것(`create_request`), `V7`은 합친 담당자의 기록(`crm_contact_merge`), `V8`은 되풀이하는 할 일(`crm_activity`의 `repeat_*`), `V9`는 합친 고객의 기록(`crm_customer_merge`) |
 
 FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있다. 여기서는 id만 갖고, 누가 무엇을 할 수 있는지와 이름·상태는 FlowMat의 공개 API에 호출자의 토큰으로 묻는다.
 
@@ -44,6 +44,8 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | GET | `/crm-search` (`projectId`, `q`: 두 글자 이상) |
 | GET | `/crm-settings`, `/crm-projects`, `/crm-partners`, `/crm-members` (`projectId`) |
 | GET·POST·PUT | `/crm-customers` (단독 모드만) |
+| POST | `/crm-customers/merge` (`keptId`, `mergedId`, `choices`, 단독 모드만): 되돌리지 못한다 |
+| GET | `/crm-customers/{customerId}/merges`, `/crm-customers/{customerId}/holdings` (단독 모드만) |
 
 `/crm-contacts`, `/crm-activities`, `/opportunities`, `/crm-customers`에 새로 만드는 POST는 `requestId`(100자까지)를 받는다. 같은 것을 다시 보내면 처음 만든 것을 답하고, 내용이 다르면 409다. 없으면 보낼 때마다 만든다.
 

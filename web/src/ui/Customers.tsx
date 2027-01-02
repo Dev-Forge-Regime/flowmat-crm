@@ -23,6 +23,7 @@ function List({ projectId }: { projectId: string }) {
   const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()
   const digits = needle.replace(/\D/g, '')
+  const into = (of: Customer) => customers.data?.find((one) => one.customerId === of.mergedInto)?.customerName
   const found = (customers.data ?? []).filter((one) => (off || one.active) && (!needle || one.customerName.toLowerCase().includes(needle)
     || (digits.length >= 3 && [one.businessNumber, one.phone].some((value) => value?.replace(/\D/g, '').includes(digits)))))
   return <main id="main" className="page narrow">
@@ -33,11 +34,11 @@ function List({ projectId }: { projectId: string }) {
     <label className="check"><input type="checkbox" checked={off} onChange={(event) => setOff(event.target.checked)} />끈 고객도</label></div>
     {customers.isPending ? <Loading what="고객" /> : customers.isError ? <Failure error={customers.error} retry={() => customers.refetch()} />
       : found.length === 0 ? <p>{needle ? '찾는 고객이 없습니다.' : '아직 고객이 없습니다. 고객을 더하면 기회를 만들 수 있습니다.'}</p>
-        : <ul className="plain steps">{found.map((one) => <li key={one.customerId}><div><b><PartnerLink projectId={projectId} partnerId={one.customerId} name={one.customerName} /></b>{!one.active && <span className="hint"> · 꺼짐</span>}
+        : <ul className="plain steps">{found.map((one) => <li key={one.customerId}><div><b><PartnerLink projectId={projectId} partnerId={one.customerId} name={one.customerName} /></b>{one.mergedInto ? <span className="hint"> · {into(one) ?? '다른 고객'}에 합침</span> : !one.active && <span className="hint"> · 꺼짐</span>}
           {one.businessNumber && <p className="hint">사업자번호 {one.businessNumber}</p>}
           <p className="row">{one.phone && <PhoneLink phone={one.phone} />}
             {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p></div>
-        <button type="button" aria-label={`${one.customerName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul>}
+        {!one.mergedInto && <button type="button" aria-label={`${one.customerName} 고치기`} onClick={() => setEditing(one)}>고치기</button>}</li>)}</ul>}
     {importing && <ImportDialog projectId={projectId} kind="crm-customers" title="고객 가져오기" columns={CUSTOMER_COLUMNS} onClose={() => setImporting(false)} />}
     {editing && <CustomerForm projectId={projectId} of={editing === 'new' ? null : editing} known={customers.data ?? []} onClose={() => setEditing(null)} />}
   </main>
@@ -49,7 +50,7 @@ export function CustomerForm({ projectId, of, known, onClose }: { projectId: str
     email: of?.email ?? '', active: of?.active ?? true })
   const [problem, setProblem] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
-  const same = known.find((one) => one.customerId !== of?.customerId && sameNumber(one.businessNumber, form.businessNumber))
+  const same = known.find((one) => one.customerId !== of?.customerId && !one.mergedInto && sameNumber(one.businessNumber, form.businessNumber))
   return <Dialog title={of ? '고객 고치기' : '고객 더하기'} onClose={onClose}>
     <form className="stack" onSubmit={(event) => {
       event.preventDefault()

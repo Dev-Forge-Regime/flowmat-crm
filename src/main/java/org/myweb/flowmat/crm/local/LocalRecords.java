@@ -25,6 +25,12 @@ public class LocalRecords {
     @RequiredArgsConstructor
     static class LocalPartnerQuery implements PartnerQuery {
         private final CustomerRepository customers;
+        private final CustomerMerges merges;
+
+        @Override
+        public void hold(String partnerId) {
+            merges.hold(partnerId);
+        }
 
         @Override
         public Optional<PartnerView> find(String projectId, String partnerId) {

@@ -14,6 +14,10 @@ import org.myweb.flowmat.crm.global.Fields;
 import org.myweb.flowmat.crm.global.ImportResponse;
 import org.myweb.flowmat.crm.local.CrmMaster;
 import org.myweb.flowmat.crm.local.CustomerImportRequest;
+import org.myweb.flowmat.crm.local.CustomerHoldings;
+import org.myweb.flowmat.crm.local.CustomerMergeRequest;
+import org.myweb.flowmat.crm.local.CustomerMergeResponse;
+import org.myweb.flowmat.crm.local.CustomerMergeService;
 import org.myweb.flowmat.crm.local.CustomerRequest;
 import org.myweb.flowmat.crm.local.CustomerResponse;
 import org.myweb.flowmat.crm.local.CustomerService;
@@ -34,6 +38,7 @@ public class MasterController {
     private final ProjectAccess access;
     private final PartnerQuery partners;
     private final CustomerService customers;
+    private final CustomerMergeService customerMerges;
 
     /** @param master {@code erp} or {@code local} */
     public record Settings(String master, String userId) {
@@ -78,6 +83,24 @@ public class MasterController {
     @PostMapping("/crm-customers/import")
     public ApiResponse<ImportResponse> importCustomers(@RequestBody(required = false) CustomerImportRequest request) {
         return ApiResponse.ok(customers.importRows(request));
+    }
+
+    /** Makes one customer of two that are the same company; there is no undoing it. */
+    @PostMapping("/crm-customers/merge")
+    public ApiResponse<CustomerResponse> mergeCustomers(@RequestBody(required = false) CustomerMergeRequest request) {
+        return ApiResponse.ok(customerMerges.merge(request));
+    }
+
+    /** What was merged into the customer, what each looked like before, and what moved. */
+    @GetMapping("/crm-customers/{customerId}/merges")
+    public ApiResponse<List<CustomerMergeResponse>> mergesInto(@PathVariable("customerId") String customerId) {
+        return ApiResponse.ok(customerMerges.mergesInto(customerId));
+    }
+
+    /** How many deals, contacts and activities merging the customer into another would move. */
+    @GetMapping("/crm-customers/{customerId}/holdings")
+    public ApiResponse<CustomerHoldings> holdings(@PathVariable("customerId") String customerId) {
+        return ApiResponse.ok(customerMerges.holdings(customerId));
     }
 
     @PutMapping("/crm-customers/{customerId}")

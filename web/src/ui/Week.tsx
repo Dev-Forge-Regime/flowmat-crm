@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { useFollowUps, useMoveStep, useNameOf } from '../api/queries'
+import { useFollowUps, useMoveStep, useNameOf, useRepeatStep } from '../api/queries'
 import type { Activity } from '../api/types'
 import { addDays, day, dueText, isDay, today, weekOf } from '../model/format'
 import { Failure, Loading, messageOf, PartnerLink } from './common'
 import { useMine } from './mine'
-import { FinishDialog, MoveDialog } from './Step'
+import { FinishDialog, MoveDialog, RepeatLine } from './Step'
 
 /** The steps still to do of one week, a day each, to see which days are full and to move a step to another. */
 export function Week() {
@@ -17,6 +17,7 @@ export function Week() {
   const steps = useFollowUps(projectId)
   const mine = useMine()
   const move = useMoveStep(projectId)
+  const repeat = useRepeatStep(projectId)
   const nameOf = useNameOf(projectId)
   const [open, setOpen] = useState<{ step: Activity; what: 'move' | 'finish' } | null>(null)
   const [dragged, setDragged] = useState<Activity | null>(null)
@@ -53,6 +54,9 @@ export function Week() {
     move.mutate({ activityId: step.activityId, nextStepOn: on }, { onSuccess: () => moved(step, on),
       onError: (error) => setNotice(`${step.nextStep}: 옮기지 못했습니다. ${messageOf(error)}`) })
   }
+  const end = (step: Activity) => repeat.mutate({ activityId: step.activityId, repeatEvery: null }, {
+    onSuccess: () => { setNotice(`${step.nextStep}: 되풀이를 그만둡니다. 이번 것은 남습니다.`); setLanded(step.activityId) },
+    onError: (error) => setNotice(`${step.nextStep}: 그만두지 못했습니다. ${messageOf(error)}`) })
   const go = (date: string | null) => { setNotice(''); setAsked(date ? { from: date } : {}) }
   const cards = (ones: Activity[]) => <ul className="plain">{ones.map((one) => <li key={one.activityId} className="card" draggable={!move.isPending}
     aria-busy={move.isPending && move.variables.activityId === one.activityId}
@@ -64,6 +68,7 @@ export function Week() {
     {one.opportunityId && <Link className="hint" to={`/p/${encodeURIComponent(projectId)}/deals/${encodeURIComponent(one.opportunityId)}`}>{one.opportunityNumber}</Link>}
     {mine.userId && one.ownerId !== mine.userId && <span className="hint">맡은 사람 {nameOf(one.ownerId)}</span>}
     {one.nextStepOn && one.nextStepOn < now && <span className="late">{dueText(one.nextStepOn)}</span>}
+    <RepeatLine step={one} pending={repeat.isPending} onEnd={() => end(one)} />
     <div className="row"><button id={`move-${one.activityId}`} type="button" className="quiet" aria-label={`${one.nextStep} 옮기기`} onClick={() => setOpen({ step: one, what: 'move' })}>옮기기</button>
       <button type="button" className="quiet" aria-label={`${one.nextStep} 끝냄`} onClick={() => setOpen({ step: one, what: 'finish' })}>끝냄</button></div>
   </li>)}</ul>

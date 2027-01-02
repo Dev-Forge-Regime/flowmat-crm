@@ -10,6 +10,8 @@ export interface SessionSource {
   /** Where to sign in. */
   signInUrl(): string
   signOut(): Promise<void>
+  /** Calls back when another tab of this browser signs out, here or at FlowMat. */
+  onSignedOutElsewhere(listener: () => void): void
 }
 
 /** FlowMat's screens, for signing in and writing quotes; the same origin unless the build says otherwise. */
@@ -42,6 +44,11 @@ async function auth(path: string): Promise<Response> {
   })
 }
 
+/** FlowMat's mark in the origin's storage that a sign-in is kept; its screens remove it on signing out. */
+const FLOWMAT_MARK = 'flowmat_refresh_cookie'
+/** Written on signing out here, for this service's other tabs when FlowMat's screens are on another origin. */
+const SIGNED_OUT = 'crm_signed_out'
+
 /** FlowMat's sign-in: its refresh cookie, kept by the browser for this origin, is exchanged for an access token held in memory. */
 export function flowMatSession(): SessionSource {
   let token: string | null = null
@@ -50,7 +57,7 @@ export function flowMatSession(): SessionSource {
     accessToken: () => token,
     renew() {
       renewing ??= inTurn(async () => {
-        const answer = await auth('refresh')
+        const answer = await auth('refresh').catch(() => { throw new Error('서버에 닿지 못해 로그인을 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요.') })
         if (answer.status >= 500 || answer.status === 429) throw new Error('로그인을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.')
         token = answer.ok ? ((await answer.json()) as { data?: { accessToken?: string } }).data?.accessToken ?? null : null
         return token !== null
@@ -61,6 +68,16 @@ export function flowMatSession(): SessionSource {
     async signOut() {
       await inTurn(() => auth('logout'))
       token = null
+      window.localStorage.removeItem(FLOWMAT_MARK)
+      window.localStorage.setItem(SIGNED_OUT, String(Date.now()))
+    },
+    onSignedOutElsewhere(listener) {
+      window.addEventListener('storage', (event) => {
+        const ended = (event.key === FLOWMAT_MARK || event.key === null) && event.newValue === null
+        if (!ended && !(event.key === SIGNED_OUT && event.newValue !== null)) return
+        token = null
+        listener()
+      })
     },
   }
 }

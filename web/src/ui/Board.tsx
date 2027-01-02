@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useChangeDeal, useClosedDeals, useFollowUps, useNameOf, useOpenDeals, useTotals } from '../api/queries'
 import type { Activity, Deal, Stage } from '../api/types'
-import { attention, isOpen, lostText, nextSteps, openTotals, ORDER_NAMES, quietDays, STAGE_NAMES, STAGES } from '../model/deal'
+import { attention, isOpen, isWaiting, lostText, nextSteps, openTotals, ORDER_NAMES, quietDays, STAGE_NAMES, STAGES, waitOf } from '../model/deal'
 import { day, due, dueText, won } from '../model/format'
 import { Failure, Loading, messageOf } from './common'
 import { LostDialog, type Lost } from './LostDialog'
@@ -37,6 +37,7 @@ export function Board() {
   // Until the service has answered and the lists are read again, the card waits where it was put.
   const going = change.isPending ? change.variables : null
   const at = (stage: Stage) => all.filter((one) => (going?.deal.opportunityId === one.opportunityId ? going.change.stage : one.stage) === stage)
+  const asking = open.filter((one) => isWaiting(one) && waitOf(one).ask).length
   const next = nextSteps(steps.data ?? [])
   // Not said before both lists are here, or every deal would look forgotten.
   const needy = working.isSuccess && steps.isSuccess ? open.filter((one) => attention(one, next.get(one.opportunityId))) : null
@@ -64,7 +65,7 @@ export function Board() {
   const failed = [working, totals, closed.won, closed.lost, steps].find((one) => one.isError)
   const sums = openTotals(totals.data ?? [])
   return <main id="main" className="page wide">
-    <div className="title"><h1>영업 단계</h1><div className="row"><Link className="button" to={`../deals${mine.ownerId ? `?${new URLSearchParams({ ownerId: mine.ownerId })}` : ''}`}>목록으로 보기</Link>
+    <div className="title"><h1>영업 단계</h1><div className="row">{asking > 0 && <Link className="button" to="../waiting">답 기다리는 제안 {asking}건</Link>}<Link className="button" to={`../deals${mine.ownerId ? `?${new URLSearchParams({ ownerId: mine.ownerId })}` : ''}`}>목록으로 보기</Link>
       <button type="button" className="primary" onClick={() => setAdding(true)}>새 기회</button></div></div>
     {totals.isSuccess && <p className="summary">진행 중 <b>{sums.count}건</b> · <b>{won(sums.amount)}</b> · 예측 <b>{won(sums.weighted)}</b>
       {sums.unjudged > 0 && <span className="hint"> ({sums.unjudged}건은 금액이나 확률이 없어 예측에서 빠짐)</span>}</p>}

@@ -278,7 +278,30 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post(path + "/quote"), Map.of("salesOrderId", "so-h-" + tag), 200);
         assertEquals("proposal", call(OWNER, get(path + "/changes"), null, 200).get(0).path("to").asText());
         call("unrelated-user", get(path + "/changes"), null, 403);
+
+        // Since when it is at its stage, by what was kept: the last time it came there, which a change of anything else does not move.
+        java.time.OffsetDateTime came = since(path);
+        assertEquals(came.toInstant(), java.time.Instant.parse(call(OWNER, get(path + "/changes"), null, 200).get(0).path("changedAt").asText()));
+        Map<String, Object> next = opportunity(project, partner, "Rye", "proposal", "1700", 3L);
+        call(OWNER, put(path), next, 200);
+        assertEquals(came, since(path));
+        for (String stage : List.of("qualified", "proposal")) {
+            next.put("stage", stage);
+            next.put("expectedVersion", call(OWNER, get(path), null, 200).path("version").asLong());
+            call(OWNER, put(path), next, 200);
+        }
+        assertTrue(since(path).isAfter(came));
+        // Made at its stage, nothing was kept of it, and nothing is guessed.
+        JsonNode made = call(OWNER, post("/opportunities"), opportunity(project, partner, "Cakes", "proposal", null, null), 200);
+        assertTrue(made.has("stageSince") && made.path("stageSince").isNull());
+        JsonNode listed = call(OWNER, get("/opportunities").param("projectId", project).param("open", "true"), null, 200);
+        assertEquals(2, listed.size());
+        listed.forEach(one -> assertEquals(one.path("title").asText().equals("Cakes"), one.path("stageSince").isNull()));
         call(OWNER, get("/opportunities/none/changes"), null, 404);
+    }
+
+    private java.time.OffsetDateTime since(String path) throws Exception {
+        return java.time.OffsetDateTime.parse(call(OWNER, get(path), null, 200).path("stageSince").asText());
     }
 
     /** A file of contacts is saved whole or not at all; rows that are here already are skipped, so sending it again adds nothing. */
@@ -612,6 +635,102 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post(path + "/done"), null, 200);
         call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", "2027-01-20"), 409);
         assertEquals(3, call(OWNER, get("/crm-activities").param("projectId", project), null, 200).size());
+    }
+
+    /** A step that repeats leaves exactly one next turn, whoever finishes it and however often, on the day counted from where it began. */
+    @Test
+    void aRepeatingStepComesAgainOnce() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String project = "repeat-" + tag;
+        String partner = "bakery-r-" + tag;
+        flowMat.project(project, OWNER);
+        flowMat.member(project, "viewer-" + tag, "viewer");
+        flowMat.member(project, "editor-" + tag, "editor");
+        flowMat.partner(project, partner, "Bakery", true);
+        String kim = call(OWNER, post("/crm-contacts"), contact(project, partner, "Kim", null, null), 200).path("contactId").asText();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        // The 31st of a January to come, so that nothing here depends on the day it runs.
+        LocalDate january = LocalDate.of(today.getYear() + 2, 1, 31);
+        Map<String, Object> first = activity(project, partner, kim, null, "Met");
+        first.put("repeatEvery", "month");
+        call(OWNER, post("/crm-activities"), first, 400);
+        first.put("nextStep", "Monthly call");
+        call(OWNER, post("/crm-activities"), first, 400);
+        first.put("nextStepOn", january.toString());
+        first.put("repeatEvery", "daily");
+        call(OWNER, post("/crm-activities"), first, 400);
+        first.put("repeatEvery", "month");
+        JsonNode step = call(OWNER, post("/crm-activities"), first, 200);
+        LocalDate february = january.plusMonths(1);
+        assertEquals("month", step.path("repeatEvery").asText());
+        assertEquals(february.toString(), step.path("nextTurnOn").asText());
+
+        // Moved a few days, as the week plan does, it alone moves. Finished as FlowMat's screens do, with no body, by two at once and again.
+        String path = "/crm-activities/" + step.path("activityId").asText();
+        call(OWNER, post(path + "/reschedule"), Map.of("nextStepOn", january.plusDays(3).toString()), 200);
+        try (var two = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            List<java.util.concurrent.Callable<JsonNode>> presses = new java.util.ArrayList<>();
+            for (String user : List.of(OWNER, "editor-" + tag, OWNER, "editor-" + tag)) {
+                presses.add(() -> call(user, post(path + "/done"), null, 200));
+            }
+            for (var press : two.invokeAll(presses)) {
+                assertTrue(press.get().path("nextStepDone").asBoolean());
+            }
+        }
+        JsonNode next = onlyStep(project);
+        assertEquals("Monthly call " + february + " month", next.path("nextStep").asText() + " " + next.path("nextStepOn").asText() + " " + next.path("repeatEvery").asText());
+        assertEquals("note Monthly call 끝냄", next.path("kind").asText() + " " + next.path("summary").asText());
+        assertEquals(kim, next.path("contactId").asText());
+        assertEquals(today.toString(), next.path("happenedOn").asText());
+
+        // What came of it carries the next turn, back on the 31st; sent again it is refused and makes nothing.
+        String second = "/crm-activities/" + next.path("activityId").asText() + "/done";
+        Map<String, Object> spoke = Map.of("followUp", Map.of("kind", "call", "happenedOn", today.toString(), "summary", "Spoke"));
+        call(OWNER, post(second), spoke, 200);
+        call(OWNER, post(second), spoke, 409);
+        next = onlyStep(project);
+        assertEquals("Spoke " + january.plusMonths(2), next.path("summary").asText() + " " + next.path("nextStepOn").asText());
+        assertEquals(31, january.plusMonths(2).getDayOfMonth());
+
+        // A next step of its own is another one: both are left.
+        call(OWNER, post("/crm-activities/" + next.path("activityId").asText() + "/done"), Map.of("followUp", Map.of("kind", "call", "happenedOn", today.toString(),
+            "summary", "Wants a quote", "nextStep", "Send the quote", "nextStepOn", today.toString())), 200);
+        JsonNode both = call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200);
+        assertEquals(2, both.size());
+        assertEquals("Send the quote", both.get(0).path("nextStep").asText());
+        assertTrue(both.get(0).path("repeatEvery").isNull());
+        assertEquals(january.plusMonths(3).toString(), both.get(1).path("nextStepOn").asText());
+        call(OWNER, post("/crm-activities/" + both.get(0).path("activityId").asText() + "/done"), null, 200);
+
+        // Ending it keeps the step, which then is finished for good.
+        String last = "/crm-activities/" + both.get(1).path("activityId").asText();
+        Map<String, Object> end = new HashMap<>();
+        end.put("repeatEvery", null);
+        call("viewer-" + tag, post(last + "/repeat"), end, 403);
+        call("unrelated-user", post(last + "/repeat"), end, 403);
+        call(OWNER, post(last + "/repeat"), null, 400);
+        JsonNode ended = call(OWNER, post(last + "/repeat"), end, 200);
+        assertTrue(ended.path("repeatEvery").isNull() && ended.path("nextTurnOn").isNull() && !ended.path("nextStepDone").asBoolean());
+        assertEquals(both.get(1).path("nextStepOn"), ended.path("nextStepOn"));
+
+        // Begun again from an overdue day: what was missed is not caught up on, and the weekday stays.
+        LocalDate late = today.minusDays(17);
+        call(OWNER, post(last + "/reschedule"), Map.of("nextStepOn", late.toString()), 200);
+        call(OWNER, post(last + "/repeat"), Map.of("repeatEvery", "week"), 200);
+        call(OWNER, post(last + "/done"), null, 200);
+        JsonNode weekly = onlyStep(project);
+        assertEquals(late.plusDays(21).toString(), weekly.path("nextStepOn").asText());
+        call(OWNER, post(last + "/repeat"), end, 409);
+        String weeklyPath = "/crm-activities/" + weekly.path("activityId").asText();
+        call(OWNER, post(weeklyPath + "/repeat"), end, 200);
+        call(OWNER, post(weeklyPath + "/done"), null, 200);
+        assertEquals(0, call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200).size());
+    }
+
+    private JsonNode onlyStep(String project) throws Exception {
+        JsonNode steps = call(OWNER, get("/crm-follow-ups").param("projectId", project), null, 200);
+        assertEquals(1, steps.size());
+        return steps.get(0);
     }
 
     /** Two contacts become one: activities move, nothing is overwritten unasked, and what was there before stays readable. */

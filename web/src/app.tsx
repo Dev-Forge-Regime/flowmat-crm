@@ -7,6 +7,7 @@ import { session } from './api/session'
 import { Board } from './ui/Board'
 import { Failure, Loading } from './ui/common'
 import { Contacts } from './ui/Contacts'
+import { CustomerPage } from './ui/CustomerPage'
 import { Customers } from './ui/Customers'
 import { DealList } from './ui/DealList'
 import { DealPage } from './ui/DealPage'
@@ -15,6 +16,8 @@ import { SearchBox, SearchPage } from './ui/Search'
 import { useDueCount } from './ui/dueCount'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
+import { Waiting } from './ui/Waiting'
+import { Week } from './ui/Week'
 
 // Coming back from another window counts as well as from another tab; on its own the library hears only the tab.
 focusManager.setEventListener((heard) => {
@@ -42,10 +45,13 @@ const router = createBrowserRouter([
       { path: 'board', element: <Board /> },
       { path: 'deals', element: <DealList /> },
       { path: 'deals/:dealId', element: <DealPage /> },
+      { path: 'waiting', element: <Waiting /> },
       { path: 'forecast', element: <ForecastPage /> },
       { path: 'contacts', element: <Contacts /> },
       { path: 'customers', element: <Customers /> },
+      { path: 'partners/:partnerId', element: <CustomerPage /> },
       { path: 'today', element: <Today /> },
+      { path: 'today/week', element: <Week /> },
       { path: 'search', element: <SearchPage /> },
     ] },
     { path: '*', element: <main className="page"><h1>없는 화면입니다</h1><Link to="/">처음으로</Link></main> },

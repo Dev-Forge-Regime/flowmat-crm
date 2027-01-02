@@ -12,6 +12,7 @@ import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.QuoteLinkRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
+import org.myweb.flowmat.crm.api.dto.request.StepRepeatRequest;
 import org.myweb.flowmat.crm.api.dto.response.ContactMergeResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
@@ -98,8 +99,10 @@ public class CrmController {
     @GetMapping("/crm-activities")
     public ApiResponse<List<CrmActivityResponse>> activities(@RequestParam(value = "projectId", required = false) String projectId,
                                                              @RequestParam(value = "partnerId", required = false) String partnerId,
-                                                             @RequestParam(value = "opportunityId", required = false) String opportunityId) {
-        return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId));
+                                                             @RequestParam(value = "opportunityId", required = false) String opportunityId,
+                                                             @RequestParam(value = "limit", required = false) Integer limit,
+                                                             @RequestParam(value = "page", required = false) Integer page) {
+        return ApiResponse.ok(crm.activities(projectId, partnerId, opportunityId, limit, page));
     }
 
     /** Next steps not done yet, earliest first (FlowMat ADR-060 decision 6). */
@@ -117,6 +120,13 @@ public class CrmController {
     public ApiResponse<CrmActivityResponse> done(@PathVariable("activityId") String activityId,
                                                  @RequestBody(required = false) StepDoneRequest request) {
         return ApiResponse.ok(crm.done(activityId, request == null ? null : request.followUp()));
+    }
+
+    /** Makes a next step not done yet come again, or ends that and keeps the step. */
+    @PostMapping("/crm-activities/{activityId}/repeat")
+    public ApiResponse<CrmActivityResponse> repeat(@PathVariable("activityId") String activityId,
+                                                   @RequestBody(required = false) StepRepeatRequest request) {
+        return ApiResponse.ok(crm.repeat(activityId, request));
     }
 
     /** Moves a next step not done yet to another day. */
@@ -150,13 +160,14 @@ public class CrmController {
                                                                   @RequestParam(value = "stage", required = false) String stage,
                                                                   @RequestParam(value = "q", required = false) String text,
                                                                   @RequestParam(value = "ownerId", required = false) String ownerId,
+                                                                  @RequestParam(value = "partnerId", required = false) String partnerId,
                                                                   @RequestParam(value = "closeFrom", required = false) LocalDate closeFrom,
                                                                   @RequestParam(value = "closeTo", required = false) LocalDate closeTo,
                                                                   @RequestParam(value = "undated", defaultValue = "false") boolean undated,
                                                                   @RequestParam(value = "sort", required = false) String sort,
                                                                   @RequestParam(value = "limit", required = false) Integer limit,
                                                                   @RequestParam(value = "page", required = false) Integer page) {
-        return ApiResponse.ok(opportunitySearch.list(projectId, stage, text, ownerId, closeFrom, closeTo, undated, sort, limit, page));
+        return ApiResponse.ok(opportunitySearch.list(projectId, stage, text, ownerId, partnerId, closeFrom, closeTo, undated, sort, limit, page));
     }
 
     /** One change to many opportunities, all or none; answers how many it changed. */

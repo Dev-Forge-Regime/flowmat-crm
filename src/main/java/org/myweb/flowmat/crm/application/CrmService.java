@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.ItemQuery;
@@ -25,6 +26,7 @@ import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityLineRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
+import org.myweb.flowmat.crm.api.dto.request.StepRepeatRequest;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityChangeResponse;
@@ -53,6 +55,9 @@ import org.myweb.flowmat.crm.global.IdGenerator;
 import org.myweb.flowmat.crm.global.paging.ListPredicates;
 import org.myweb.flowmat.crm.global.CreateRequests;
 import org.myweb.flowmat.crm.global.DocumentNumbers;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -75,6 +80,8 @@ public class CrmService {
     private static final String KEY = "opportunity|";
     private static final int MAX_LINES = 200;
     private static final int MAX_BULK = 200;
+    private static final int MAX_ACTIVITIES = 200;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("happenedOn"), Sort.Order.desc("createdAt"), Sort.Order.desc("activityId"));
     private static final int SCALE = 4;
     private static final int MAX_INTEGER_DIGITS = 10;
 
@@ -183,17 +190,21 @@ public class CrmService {
 
     // Activities and follow-ups (decisions 3 and 6).
 
-    /** What happened, newest first; a partner or an opportunity keeps only theirs. */
-    public List<CrmActivityResponse> activities(String projectId, String partnerId, String opportunityId) {
+    /** What happened, newest first; a partner or an opportunity keeps only theirs. With a limit, that many of them from a page on, from 0. */
+    public List<CrmActivityResponse> activities(String projectId, String partnerId, String opportunityId, Integer limit, Integer page) {
         String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("projectId", project);
         wanted.put("partnerId", Fields.blank(partnerId) ? null : partnerId.trim());
         wanted.put("opportunityId", Fields.blank(opportunityId) ? null : opportunityId.trim());
-        return activityResponses(project, activities.findAll((root, query, cb) -> ListPredicates.equal(cb, root, wanted)).stream()
-            .sorted(Comparator.comparing(CrmActivity::getHappenedOn).thenComparing(CrmActivity::getCreatedAt).reversed())
-            .toList());
+        int at = page == null ? 0 : page;
+        if (limit == null ? page != null : limit < 1 || limit > MAX_ACTIVITIES || at < 0 || at > 100_000) {
+            throw Fields.bad("limit is 1 to " + MAX_ACTIVITIES + ", and page is 0 or more with a limit.");
+        }
+        Specification<CrmActivity> theirs = (root, query, cb) -> ListPredicates.equal(cb, root, wanted);
+        return activityResponses(project, limit == null ? activities.findAll(theirs, NEWEST_FIRST)
+            : activities.findBy(theirs, query -> query.slice(PageRequest.of(at, limit, NEWEST_FIRST))).getContent());
     }
 
     /** Next steps not done yet, the earliest date first and those with no date last. */
@@ -270,6 +281,11 @@ public class CrmService {
         activity.setSummary(summary);
         activity.setNextStep(nextStep);
         activity.setNextStepOn(request.nextStepOn());
+        String every = StepRepeats.every(request.repeatEvery());
+        if (every != null && nextStep == null) {
+            throw Fields.bad("Say what the next step is, or leave its repeating out.");
+        }
+        StepRepeats.set(activity, every);
         activity.setCreatedBy(userId);
         activity.setCreatedAt(now());
         return activity;
@@ -277,19 +293,30 @@ public class CrmService {
 
     /**
      * Marks an activity's next step done; again, it stays as it is. With a follow-up, what came of it is logged with the same partner
-     * and opportunity, both or neither; sent again, that is refused, so nothing is logged twice.
+     * and opportunity, both or neither; sent again, that is refused, so nothing is logged twice. A step that repeats leaves its next
+     * turn behind, one however often it is finished: see {@link #comeAgain}.
      */
     public CrmActivityResponse done(String activityId, CrmActivityRequest followUp) {
         CrmActivity opened = openedStep(activityId);
         String project = opened.getProjectId();
         CrmActivity next = followUp == null ? null
             : activity(project, partner(project, opened.getPartnerId()), followUp, opened.getOpportunityId(), user.requireId());
+        String userId = user.requireId();
         CrmActivity saved = transaction.execute(status -> {
+            // In the order of their ids, as a merge locks them; the next turn may point at the finished step's contact.
+            Stream.of(opened.getContactId(), next == null ? null : next.getContactId()).filter(Objects::nonNull).distinct().sorted()
+                .forEach(contacts::findForUpdate);
             holdContact(next);
             CrmActivity activity = activities.findForUpdate(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             if (activity.getNextStepDoneAt() == null) {
+                if (!Objects.equals(activity.getContactId(), opened.getContactId())) {
+                    throw conflict("This record was changed; reload it and try again.");
+                }
                 activity.setNextStepDoneAt(now());
                 activities.saveAndFlush(activity);
+                if (activity.getRepeatEvery() != null) {
+                    comeAgain(activity, next, userId);
+                }
             } else if (next != null) {
                 throw conflict("This next step is done already.");
             }
@@ -301,7 +328,53 @@ public class CrmService {
         return activityResponses(project, List.of(saved)).get(0);
     }
 
-    /** Moves a next step not done yet to another day, or to none. */
+    /**
+     * The next turn of a step just finished. It hangs on what came of this one; where nothing was written of that, or that has a next
+     * step of its own, on a note that this one was finished.
+     */
+    private void comeAgain(CrmActivity done, CrmActivity followUp, String userId) {
+        CrmActivity on = followUp;
+        if (followUp == null || followUp.getNextStep() != null) {
+            on = new CrmActivity();
+            on.setActivityId(ids.generate());
+            on.setProjectId(done.getProjectId());
+            on.setPartnerId(done.getPartnerId());
+            on.setContactId(done.getContactId());
+            on.setOpportunityId(done.getOpportunityId());
+            on.setKind("note");
+            on.setHappenedOn(StepRepeats.today());
+            on.setSummary(done.getNextStep() + (followUp == null ? " 끝냄" : " 되풀이"));
+            on.setCreatedBy(userId);
+            on.setCreatedAt(now());
+        }
+        int turn = StepRepeats.nextTurn(done, StepRepeats.today());
+        on.setNextStep(done.getNextStep());
+        on.setNextStepOn(StepRepeats.on(done, turn));
+        on.setRepeatEvery(done.getRepeatEvery());
+        on.setRepeatFrom(done.getRepeatFrom());
+        on.setRepeatTurn(turn);
+        activities.saveAndFlush(on);
+    }
+
+    /** Makes a next step not done yet repeat from its day on, or ends that; the step itself stays. */
+    public CrmActivityResponse repeat(String activityId, StepRepeatRequest request) {
+        String project = openedStep(activityId).getProjectId();
+        if (request == null) {
+            throw Fields.bad("Say how often it repeats, or null to end that.");
+        }
+        String every = StepRepeats.every(request.repeatEvery());
+        CrmActivity saved = transaction.execute(status -> {
+            CrmActivity activity = activities.findForUpdate(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+            if (activity.getNextStepDoneAt() != null) {
+                throw conflict("This next step is done already.");
+            }
+            StepRepeats.set(activity, every);
+            return activities.saveAndFlush(activity);
+        });
+        return activityResponses(project, List.of(saved)).get(0);
+    }
+
+    /** Moves a next step not done yet to another day, or to none. One that repeats comes again when it would have. */
     public CrmActivityResponse reschedule(String activityId, StepDateRequest request) {
         String project = openedStep(activityId).getProjectId();
         if (request == null) {
@@ -348,7 +421,8 @@ public class CrmService {
         Map<String, String> names = partnerNames(project);
         Map<String, List<OpportunityLineResponse>> linesOf = lineResponses(project, found.stream().map(Opportunity::getOpportunityId).toList());
         Map<String, LocalDate> lastOn = lastActivities(project, found.stream().map(Opportunity::getOpportunityId).toList());
-        return found.stream().map(one -> opportunity(one, names, linesOf, lastOn)).toList();
+        Map<String, OffsetDateTime> since = stagesSince(found.stream().map(Opportunity::getOpportunityId).toList());
+        return found.stream().map(one -> opportunity(one, names, linesOf, lastOn, since)).toList();
     }
 
     public OpportunityResponse opportunity(String opportunityId) {
@@ -736,12 +810,18 @@ public class CrmService {
             names.get(one.getPartnerId()), one.getContactId(), contactNames.get(one.getContactId()), one.getOpportunityId(),
             deal == null ? null : deal.getOpportunityNumber(), one.getKind(), one.getHappenedOn(), one.getSummary(), one.getNextStep(),
             one.getNextStepOn(), one.getNextStepDoneAt() != null, one.getNextStepDoneAt(), one.getCreatedBy(), one.getCreatedAt(),
-            deal == null || deal.getOwnerId() == null ? one.getCreatedBy() : deal.getOwnerId());
+            deal == null || deal.getOwnerId() == null ? one.getCreatedBy() : deal.getOwnerId(), one.getRepeatEvery(),
+            one.getRepeatEvery() == null || one.getNextStepDoneAt() != null ? null : StepRepeats.on(one, StepRepeats.nextTurn(one, StepRepeats.today())));
     }
 
     private OpportunityResponse opportunity(Opportunity one) {
         return opportunity(one, partnerNames(one.getProjectId()), lineResponses(one.getProjectId(), List.of(one.getOpportunityId())),
-            lastActivities(one.getProjectId(), List.of(one.getOpportunityId())));
+            lastActivities(one.getProjectId(), List.of(one.getOpportunityId())), stagesSince(List.of(one.getOpportunityId())));
+    }
+
+    private Map<String, OffsetDateTime> stagesSince(List<String> opportunityIds) {
+        return opportunityIds.isEmpty() ? Map.of() : changes.stagesSince(opportunityIds).stream()
+            .collect(Collectors.toMap(OpportunityChangeRepository.StageSince::getOpportunityId, OpportunityChangeRepository.StageSince::getSince));
     }
 
     Map<String, LocalDate> lastActivities(String project, List<String> opportunityIds) {
@@ -765,13 +845,14 @@ public class CrmService {
     }
 
     private OpportunityResponse opportunity(Opportunity one, Map<String, String> names, Map<String, List<OpportunityLineResponse>> linesOf,
-                                            Map<String, LocalDate> lastOn) {
+                                            Map<String, LocalDate> lastOn, Map<String, OffsetDateTime> since) {
         SalesOrderView order = one.getSalesOrderId() == null ? null : salesOrders.find(one.getProjectId(), one.getSalesOrderId()).orElse(null);
         return new OpportunityResponse(one.getOpportunityId(), one.getProjectId(), one.getOpportunityNumber(), one.getPartnerId(),
             names.get(one.getPartnerId()), one.getTitle(), one.getStage(), one.getExpectedAmount(), one.getProbability(),
             weighted(one), one.getExpectedCloseOn(), one.getOwnerId(), one.getLostReason(), one.getNote(), one.getSalesOrderId(),
             order == null ? null : order.orderNumber(), order == null ? null : order.status(),
-            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getLostCategory(), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
+            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getLostCategory(), since.get(one.getOpportunityId()),
+            one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
             one.getUpdatedAt());
     }
 

@@ -48,4 +48,14 @@ test('without an ERP, a customer is kept here and a deal is made with it', async
   await page.getByRole('button', { name: '수주', exact: true }).click()
   await expect(page.getByRole('button', { name: '수주', exact: true, pressed: true })).toBeVisible()
   await expect(page.getByText('1,200,000원', { exact: true })).toBeVisible()
+
+  // The customer's own page: its number here is changed here.
+  await page.getByRole('link', { name: '한빛기계' }).click()
+  await expect(page.getByText('사업자번호 123-45-67891')).toBeVisible()
+  await expect(page.getByRole('region', { name: '끝난 기회' }).getByRole('link', { name: '브래킷' })).toBeVisible()
+  await page.getByRole('button', { name: '고객 고치기' }).click()
+  await form.getByLabel('전화').fill('02-000-1234')
+  await form.getByRole('button', { name: '저장' }).click()
+  await expect(page.getByRole('link', { name: '02-000-1234' })).toHaveAttribute('href', 'tel:020001234')
+  await sound(page)
 })

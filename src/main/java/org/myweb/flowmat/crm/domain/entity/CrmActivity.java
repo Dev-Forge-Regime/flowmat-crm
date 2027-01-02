@@ -9,7 +9,7 @@ import java.time.OffsetDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Something that happened with a partner, and maybe what to do next (FlowMat ADR-060 decision 3, V152). Never changed but for its next step being done or moved to another day. */
+/** Something that happened with a partner, and maybe what to do next (FlowMat ADR-060 decision 3, V152). Never changed but for its next step being done, moved to another day, or made to repeat. */
 @Getter
 @Setter
 @Entity
@@ -31,6 +31,12 @@ public class CrmActivity {
     private String nextStep;
     private LocalDate nextStepOn;
     private OffsetDateTime nextStepDoneAt;
+    /** week, two_weeks, month or three_months; null when the next step does not come again (V8). */
+    @Column(length = 12)
+    private String repeatEvery;
+    /** The day the repeating began, and how many turns after it this step is. */
+    private LocalDate repeatFrom;
+    private Integer repeatTurn;
     private String createdBy;
     private OffsetDateTime createdAt;
 }

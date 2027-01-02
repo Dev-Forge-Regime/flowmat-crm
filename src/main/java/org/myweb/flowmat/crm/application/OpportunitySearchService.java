@@ -82,17 +82,20 @@ public class OpportunitySearchService {
      * Part of the deals that match, in the order asked for, with how many there are and what they come to.
      *
      * @param stage    one stage, {@code open} for those neither won nor lost, or null for every one
+     * @param partnerId only this customer's deals; null for every customer's
      * @param closeFrom with {@code closeTo}, both days included, either may be null; a deal with no expected close is in neither
      * @param undated  only those with no expected close
      * @param sort     a field of {@link #SORTS}, with a minus before it for the other way round; those without a value always come last
      */
-    public OpportunityListResponse list(String projectId, String stage, String text, String ownerId, LocalDate closeFrom, LocalDate closeTo,
-                                        boolean undated, String sort, Integer limit, Integer page) {
+    public OpportunityListResponse list(String projectId, String stage, String text, String ownerId, String partnerId, LocalDate closeFrom,
+                                        LocalDate closeTo, boolean undated, String sort, Integer limit, Integer page) {
         String project = readable(projectId);
         String wanted = trimToNull(stage);
         if (wanted != null && !wanted.equals("open") && !CrmService.STAGES.contains(wanted)) {
             throw Fields.bad("stage is open or one of " + String.join(", ", CrmService.STAGES) + ".");
         }
+        String partner = trimToNull(partnerId);
+        StorableText.require(partner, "partnerId");
         int size = limit == null ? 50 : limit;
         int at = page == null ? 0 : page;
         if (size < 1 || size > MAX_LIST || at < 0 || at > 100_000) {
@@ -110,6 +113,9 @@ public class OpportunitySearchService {
             where.add(matching.toPredicate(root, query, cb));
             if (wanted != null) {
                 where.add(wanted.equals("open") ? cb.not(root.get("stage").in(Opportunity.WON, Opportunity.LOST)) : cb.equal(root.get("stage"), wanted));
+            }
+            if (partner != null) {
+                where.add(cb.equal(root.get("partnerId"), partner));
             }
             if (closeFrom != null) {
                 where.add(cb.greaterThanOrEqualTo(root.get("expectedCloseOn"), closeFrom));

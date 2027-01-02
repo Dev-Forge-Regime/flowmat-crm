@@ -1,10 +1,12 @@
-import type { Activity, Deal, DealChange, DealInput, DealLine, Kind, LineInput, LostCategory, Stage, StageTotals } from '../api/types'
+import type { Activity, Deal, DealChange, DealInput, DealLine, DealRow, Kind, LineInput, LostCategory, RepeatEvery, Stage, StageTotals } from '../api/types'
 import { day, daysBetween, number, today, won } from './format'
 
 export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
 export const STAGE_NAMES: Record<Stage, string> = { lead: '발굴', qualified: '검토', proposal: '제안', won: '수주', lost: '실주' }
 export const KINDS: Kind[] = ['call', 'visit', 'meeting', 'email', 'note']
 export const KIND_NAMES: Record<Kind, string> = { call: '전화', visit: '방문', meeting: '만남', email: '메일', note: '메모' }
+export const REPEATS: [RepeatEvery, string][] = [['week', '매주'], ['two_weeks', '2주마다'], ['month', '매달'], ['three_months', '3달마다']]
+export const repeatName = (every: RepeatEvery) => REPEATS.find(([one]) => one === every)?.[1] ?? every
 export const LOST_NAMES: Record<LostCategory, string> = { price: '가격', delivery: '납기', spec: '사양', competitor: '경쟁사', customer: '고객 사정', other: '기타' }
 export const ORDER_NAMES = { quote: '견적', confirmed: '확정', closed: '종료', cancelled: '취소' }
 
@@ -27,6 +29,13 @@ export function dealInput(deal: Deal, change: Partial<DealInput>): DealInput {
 export function lostText(deal: Pick<Deal, 'lostCategory' | 'lostReason'>): string | null {
   const name = deal.lostCategory && LOST_NAMES[deal.lostCategory]
   return name && deal.lostReason && deal.lostReason !== name ? `${name}: ${deal.lostReason}` : name || deal.lostReason
+}
+
+/** What is open with a customer and what it comes to; `unknown` have no amount yet. */
+export function openWith(deals: DealRow[]): { open: DealRow[]; closed: DealRow[]; amount: number; unknown: number } {
+  const open = deals.filter((one) => isOpen(one.stage))
+  return { open, closed: deals.filter((one) => !isOpen(one.stage)), amount: open.reduce((sum, one) => sum + (one.expectedAmount ?? 0), 0),
+    unknown: open.filter((one) => one.expectedAmount === null).length }
 }
 
 /** The open stages added up. */
@@ -98,6 +107,24 @@ export function attention(deal: Deal, step: Activity | undefined, now = today())
   if (step?.nextStepOn && step.nextStepOn < now) return 'late'
   if (!step?.nextStepOn && quietDays(deal, now) >= STALLED_DAYS) return 'stalled'
   return step ? null : 'unplanned'
+}
+
+/** How many days without an answer or a contact bring a proposal up (docs/benchmark.md, the next five, 3). */
+export const ANSWER_DAYS = 7
+
+/** Whether the customer has a proposal and has not said yes to its quote; a confirmed quote is an answer. */
+export function isWaiting(deal: Deal): boolean {
+  return deal.stage === 'proposal' && deal.orderStatus !== 'confirmed' && deal.orderStatus !== 'closed'
+}
+
+/**
+ * How long a proposal waits: `days` since it was made, null when nothing kept says when; and whether to ask again, which is so once it
+ * and the last contact are both some days old. So a contact written down puts that off by as many days.
+ */
+export function waitOf(deal: Deal, now = today()): { days: number | null; ask: boolean } {
+  const since = deal.stageSince && today(new Date(deal.stageSince))
+  const last = [since, deal.lastActivityOn].filter((one) => one !== null).sort().at(-1)
+  return { days: since === null ? null : Math.max(0, daysBetween(since, now)), ask: !last || daysBetween(last, now) >= ANSWER_DAYS }
 }
 
 /** A line as typed; numbers stay text so a half-typed value is kept. */

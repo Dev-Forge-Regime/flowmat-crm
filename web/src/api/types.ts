@@ -1,6 +1,9 @@
 export type Stage = 'lead' | 'qualified' | 'proposal' | 'won' | 'lost'
 export type Kind = 'call' | 'meeting' | 'email' | 'visit' | 'note'
 
+/** How often a next step comes again once it is done. */
+export type RepeatEvery = 'week' | 'two_weeks' | 'month' | 'three_months'
+
 export type LostCategory = 'price' | 'delivery' | 'spec' | 'competitor' | 'customer' | 'other'
 
 /** Deals lost in the last twelve months for one kind of reason; null for those with none said. */
@@ -55,6 +58,10 @@ export interface Activity {
   /** Whose next step it is: whoever has the deal, or wrote it down when there is none. */
   ownerId: string
   createdAt: string
+  /** null when the next step does not come again. */
+  repeatEvery: RepeatEvery | null
+  /** When it would come again, were it finished today; null once it is done. */
+  nextTurnOn: string | null
 }
 
 /** One field of a deal that one save changed; values are as the service writes them. */
@@ -98,6 +105,8 @@ export interface Deal {
   lostCategory: LostCategory | null
   /** The day of its latest activity; null when there is none. */
   lastActivityOn: string | null
+  /** When it last came to the stage it is at; null when no change kept says so. */
+  stageSince: string | null
   createdAt: string
   version: number
 }
@@ -159,7 +168,7 @@ export interface DealInput {
 
 export type ContactInput = Pick<Contact, 'partnerId' | 'contactName' | 'jobTitle' | 'phone' | 'email' | 'note' | 'active'>
 
-export type ActivityInput = Pick<Activity, 'partnerId' | 'contactId' | 'opportunityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'nextStepOn'>
+export type ActivityInput = Pick<Activity, 'partnerId' | 'contactId' | 'opportunityId' | 'kind' | 'happenedOn' | 'summary' | 'nextStep' | 'nextStepOn'> & { repeatEvery?: RepeatEvery | null }
 
 /** What came of a finished step; its partner and deal are the step's. */
 export type FollowUp = Omit<ActivityInput, 'partnerId' | 'opportunityId'>

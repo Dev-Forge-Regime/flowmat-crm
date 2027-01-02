@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, RepeatEvery, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -130,6 +130,27 @@ export function useDealActivities(projectId: string, opportunityId: string) {
   })
 }
 
+/** Every deal with one customer, newest first, without items and quotes. */
+export function usePartnerDeals(projectId: string, partnerId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'partner-deals', partnerId],
+    queryFn: () => call<DealRows>('GET', withQuery('/opportunities/list', { projectId, partnerId, limit: String(EXPORT_LIMIT) })),
+  })
+}
+
+const ACTIVITY_PAGE = 20
+
+/** What was written down with one customer, newest first and a part at a time, whichever deal it was for or none. */
+export function usePartnerActivities(projectId: string, partnerId: string) {
+  return useInfiniteQuery({
+    queryKey: ['crm', projectId, 'partner-activities', partnerId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => call<Activity[]>('GET',
+      withQuery('/crm-activities', { projectId, partnerId, limit: String(ACTIVITY_PAGE), page: String(pageParam) })),
+    getNextPageParam: (part, _, at) => part.length < ACTIVITY_PAGE ? null : at + 1,
+  })
+}
+
 export function useFollowUps(projectId: string) {
   return useQuery({
     // The header counts them on every screen. Only while the screen is looked at: see useDueCount.
@@ -209,6 +230,12 @@ export function useMoveStep(projectId: string) {
     call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/reschedule`, { nextStepOn }))
 }
 
+/** Makes a next step come again, or ends that with null. */
+export function useRepeatStep(projectId: string) {
+  return useCrmMutation(projectId, ({ activityId, repeatEvery }: { activityId: string; repeatEvery: RepeatEvery | null }) =>
+    call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/repeat`, { repeatEvery }))
+}
+
 /** Adds a contact, or changes `of` from the version it was read at. */
 export function useSaveContact(projectId: string) {
   const create = useCreate<Contact>(projectId, '/crm-contacts')
@@ -239,9 +266,11 @@ export function useContactMerges(projectId: string, contactId: string) {
   })
 }
 
+/** The customers kept here; not asked for with an ERP, which keeps its own. */
 export function useCustomers(projectId: string) {
+  const local = useSettings().data?.master === 'local'
   return useQuery({
-    queryKey: ['crm', projectId, 'customers'], queryFn: () => call<Customer[]>('GET', withQuery('/crm-customers', { projectId })),
+    enabled: local, queryKey: ['crm', projectId, 'customers'], queryFn: () => call<Customer[]>('GET', withQuery('/crm-customers', { projectId })),
   })
 }
 

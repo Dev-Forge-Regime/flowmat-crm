@@ -20,6 +20,18 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 }
 
+/** The seven days from the Monday of the week a yyyy-mm-dd is in. */
+export function weekOf(date: string): string[] {
+  const monday = addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7))
+  return [0, 1, 2, 3, 4, 5, 6].map((one) => addDays(monday, one))
+}
+
+/** Whether an address holds a real day written as yyyy-mm-dd. */
+export function isDay(text: string): boolean {
+  const at = /^[12]\d{3}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(text)
+}
+
 /** From one yyyy-mm-dd to another, in days. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
@@ -46,6 +58,31 @@ export function dueText(date: string | null, now = today()): string {
   if (!date) return '날짜 없음'
   const days = daysBetween(now, date)
   return days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 뒤`
+}
+
+/**
+ * The first phone number in a text, as a `tel:` link dials it; null when there is none of 7 digits or more. A letter, slash or comma ends
+ * a number, and so does a space or bracket once it is whole: what follows is an extension or another number.
+ */
+export function dialOf(text: string | null): string | null {
+  for (const [run] of (text ?? '').replace(/(\+\d+\s*)\(0\)/g, '$1').matchAll(/[+(]?\d[\d\s().-]*(?:\+[\d\s().-]+)*/g)) {
+    let dialled = ''
+    for (const [part] of run.matchAll(/[\s(]*[^\s(]+/g)) {
+      const digits = part.replace(/[^\d+]/g, '')
+      // A Korean number with its area code has nine digits at least; a foreign one with its country's code may have more to come.
+      const whole = dialled.startsWith('+') && !dialled.startsWith('+82') ? 12 : 9
+      if (dialled && (dialled.length >= whole || digits.startsWith('+') || (dialled.length >= 7 && digits.length >= 7))) break
+      dialled += digits
+    }
+    if (dialled.replace('+', '').length >= 7) return dialled
+  }
+  return null
+}
+
+/** How long ago a day was: "오늘", "어제", "12일 전"; a day still to come is named by itself. */
+export function agoText(date: string, now = today()): string {
+  const days = daysBetween(date, now)
+  return days < 0 ? day(date, now) : days === 0 ? '오늘' : days === 1 ? '어제' : `${days}일 전`
 }
 
 /** Rows under a heading each, in the order the headings first come. */

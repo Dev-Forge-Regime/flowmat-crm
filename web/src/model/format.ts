@@ -48,6 +48,12 @@ export function dueText(date: string | null, now = today()): string {
   return days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 뒤`
 }
 
+/** How long ago a day was: "오늘", "어제", "12일 전"; a day still to come is named by itself. */
+export function agoText(date: string, now = today()): string {
+  const days = daysBetween(date, now)
+  return days < 0 ? day(date, now) : days === 0 ? '오늘' : days === 1 ? '어제' : `${days}일 전`
+}
+
 /** Rows under a heading each, in the order the headings first come. */
 export function groupBy<T, K extends string>(rows: T[], key: (row: T) => K): [K, T[]][] {
   const groups = new Map<K, T[]>()

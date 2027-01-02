@@ -26,7 +26,7 @@ export function Today() {
           <h2 id={`due-${which}`}>{name}</h2>
           {count(which) === 0 && <p className="hint">오늘 날짜로 남은 일이 없습니다.</p>}
           <ul className="plain steps">{rows.filter((one) => due(one.nextStepOn) === which).map((one) =>
-            <Step key={one.activityId} projectId={projectId} activity={one} place />)}</ul>
+            <Step key={one.activityId} projectId={projectId} activity={one} place="customer" />)}</ul>
         </section>)}
   </main>
 }

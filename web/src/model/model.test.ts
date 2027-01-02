@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, dueFor, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
-import { addDays, closeRange, day, due, dueText, groupBy, today, won } from './format'
+import { addDays, agoText, closeRange, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -86,6 +86,7 @@ it('says why a deal needs a look', () => {
 
 it('says dates and amounts in Korean', () => {
   const now = '2027-01-10'
+  expect(['2027-01-10', '2027-01-09', '2026-12-29', '2027-01-12'].map((one) => agoText(one, now))).toEqual(['오늘', '어제', '12일 전', day('2027-01-12', now)])
   expect(['2027-01-07', '2027-01-10', '2027-01-11', '2027-03-01', null].map((one) => dueText(one, now))).toEqual(['3일 지남', '오늘', '내일', '50일 뒤', '날짜 없음'])
   expect(['2027-01-07', '2027-01-10', '2027-01-11', null].map((one) => due(one, now))).toEqual(['late', 'today', 'later', 'undated'])
   expect([day('2027-01-05', now), day('2026-12-31', now)]).toEqual(['1월 5일 (화)', '2026년 12월 31일 (목)'])

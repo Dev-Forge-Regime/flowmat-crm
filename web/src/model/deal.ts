@@ -1,4 +1,4 @@
-import type { Activity, Deal, DealChange, DealInput, DealLine, Kind, LineInput, LostCategory, Stage, StageTotals } from '../api/types'
+import type { Activity, Deal, DealChange, DealInput, DealLine, DealRow, Kind, LineInput, LostCategory, Stage, StageTotals } from '../api/types'
 import { day, daysBetween, number, today, won } from './format'
 
 export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
@@ -27,6 +27,13 @@ export function dealInput(deal: Deal, change: Partial<DealInput>): DealInput {
 export function lostText(deal: Pick<Deal, 'lostCategory' | 'lostReason'>): string | null {
   const name = deal.lostCategory && LOST_NAMES[deal.lostCategory]
   return name && deal.lostReason && deal.lostReason !== name ? `${name}: ${deal.lostReason}` : name || deal.lostReason
+}
+
+/** What is open with a customer and what it comes to; `unknown` have no amount yet. */
+export function openWith(deals: DealRow[]): { open: DealRow[]; closed: DealRow[]; amount: number; unknown: number } {
+  const open = deals.filter((one) => isOpen(one.stage))
+  return { open, closed: deals.filter((one) => !isOpen(one.stage)), amount: open.reduce((sum, one) => sum + (one.expectedAmount ?? 0), 0),
+    unknown: open.filter((one) => one.expectedAmount === null).length }
 }
 
 /** The open stages added up. */

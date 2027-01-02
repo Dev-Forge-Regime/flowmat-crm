@@ -150,13 +150,14 @@ public class CrmController {
                                                                   @RequestParam(value = "stage", required = false) String stage,
                                                                   @RequestParam(value = "q", required = false) String text,
                                                                   @RequestParam(value = "ownerId", required = false) String ownerId,
+                                                                  @RequestParam(value = "partnerId", required = false) String partnerId,
                                                                   @RequestParam(value = "closeFrom", required = false) LocalDate closeFrom,
                                                                   @RequestParam(value = "closeTo", required = false) LocalDate closeTo,
                                                                   @RequestParam(value = "undated", defaultValue = "false") boolean undated,
                                                                   @RequestParam(value = "sort", required = false) String sort,
                                                                   @RequestParam(value = "limit", required = false) Integer limit,
                                                                   @RequestParam(value = "page", required = false) Integer page) {
-        return ApiResponse.ok(opportunitySearch.list(projectId, stage, text, ownerId, closeFrom, closeTo, undated, sort, limit, page));
+        return ApiResponse.ok(opportunitySearch.list(projectId, stage, text, ownerId, partnerId, closeFrom, closeTo, undated, sort, limit, page));
     }
 
     /** One change to many opportunities, all or none; answers how many it changed. */

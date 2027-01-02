@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 export function Loading({ what }: { what: string }) {
   return <p role="status" className="hint">{what} 불러오는 중…</p>
@@ -10,6 +11,11 @@ export function messageOf(error: unknown): string {
 
 export function Failure({ error, retry }: { error: unknown; retry?: () => void }) {
   return <div role="alert" className="problem"><p>{messageOf(error)}</p>{retry && <button type="button" onClick={retry}>다시 시도</button>}</div>
+}
+
+/** A customer's name, which opens all there is of them. */
+export function PartnerLink({ projectId, partnerId, name }: { projectId: string; partnerId: string; name: string | null }) {
+  return <Link to={`/p/${encodeURIComponent(projectId)}/partners/${encodeURIComponent(partnerId)}`}>{name ?? '이름을 알 수 없는 고객'}</Link>
 }
 
 export function Problem({ text }: { text: string | null }) {

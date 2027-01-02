@@ -130,6 +130,22 @@ export function useDealActivities(projectId: string, opportunityId: string) {
   })
 }
 
+/** Every deal with one customer, newest first, without items and quotes. */
+export function usePartnerDeals(projectId: string, partnerId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'partner-deals', partnerId],
+    queryFn: () => call<DealRows>('GET', withQuery('/opportunities/list', { projectId, partnerId, limit: String(EXPORT_LIMIT) })),
+  })
+}
+
+/** Everything written down with one customer, newest first, whichever deal it was for or none. */
+export function usePartnerActivities(projectId: string, partnerId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'partner-activities', partnerId],
+    queryFn: () => call<Activity[]>('GET', withQuery('/crm-activities', { projectId, partnerId })),
+  })
+}
+
 export function useFollowUps(projectId: string) {
   return useQuery({
     // The header counts them on every screen. Only while the screen is looked at: see useDueCount.
@@ -239,9 +255,11 @@ export function useContactMerges(projectId: string, contactId: string) {
   })
 }
 
+/** The customers kept here; not asked for with an ERP, which keeps its own. */
 export function useCustomers(projectId: string) {
+  const local = useSettings().data?.master === 'local'
   return useQuery({
-    queryKey: ['crm', projectId, 'customers'], queryFn: () => call<Customer[]>('GET', withQuery('/crm-customers', { projectId })),
+    enabled: local, queryKey: ['crm', projectId, 'customers'], queryFn: () => call<Customer[]>('GET', withQuery('/crm-customers', { projectId })),
   })
 }
 

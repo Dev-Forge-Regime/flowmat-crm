@@ -123,6 +123,12 @@ class StandaloneIntegrationTest {
         assertThat(call("viewer", get("/crm-search").param("projectId", PROJECT).param("q", "123-45-6"), null, 200).path("partners").path(0)
             .path("partnerName").asText()).isEqualTo("Hanbit Busan");
 
+        // All there is of one customer: its deals, and a contact that was for none of them. Another project does not see them.
+        assertThat(call("viewer", get("/opportunities/list").param("projectId", PROJECT).param("partnerId", id), null, 200).path("count").asInt()).isEqualTo(1);
+        assertThat(call("viewer", get("/crm-activities").param("projectId", PROJECT).param("partnerId", id), null, 200)).hasSize(1);
+        assertThat(call("kim", get("/opportunities/list").param("projectId", "other").param("partnerId", id), null, 200).path("count").asInt()).isZero();
+        call("viewer", get("/opportunities/list").param("projectId", "other").param("partnerId", id), null, 403);
+
         // There are no items or quotes to point at.
         call("kim", post("/opportunities"), Map.of("projectId", PROJECT, "partnerId", id, "title", "품목", "lines",
             List.of(Map.of("itemId", "any", "quantity", 1, "unitPrice", 1))), 400);

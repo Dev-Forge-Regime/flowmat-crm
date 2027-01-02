@@ -40,31 +40,35 @@ export function Past({ activity, deal }: { activity: Activity; deal?: { to: stri
     {activity.nextStep && activity.nextStepDone && <p className="hint">끝낸 할 일: {activity.nextStep}</p>}</li>
 }
 
-/** Writes down a contact for one deal; or, given the customer's deals to choose from, for one of them or none. */
-export function LogForm({ projectId, partnerId, opportunityId = null, deals, onDone, onCancel }: { projectId: string; partnerId: string; opportunityId?: string | null; deals?: DealRow[]; onDone?: (happenedOn: string) => void; onCancel?: () => void }) {
+/**
+ * Writes down a contact for one deal; or, given the customer's deals to choose from, for one of them or none.
+ * @param planOn the day a next step is being planned for: it is filled in, and the step has to be written
+ */
+export function LogForm({ projectId, partnerId, opportunityId = null, deals, planOn, onDone, onCancel }: { projectId: string; partnerId: string; opportunityId?: string | null; deals?: Pick<DealRow, 'opportunityId' | 'title'>[]; planOn?: string; onDone?: (happenedOn: string, made: Activity) => void; onCancel?: () => void }) {
   const contacts = (useContacts(projectId).data ?? []).filter((one) => one.partnerId === partnerId && one.active)
   const add = useAddActivity(projectId)
-  const empty = { kind: 'call' as Kind, happenedOn: today(), contactId: '', opportunityId, summary: '', nextStep: '', nextStepOn: '', repeatEvery: '' as RepeatEvery | '' }
+  const empty = { kind: (planOn ? 'note' : 'call') as Kind, happenedOn: today(), contactId: '', opportunityId, summary: '', nextStep: '', nextStepOn: planOn ?? '', repeatEvery: '' as RepeatEvery | '' }
   const [form, setForm] = useState(empty)
   const [problem, setProblem] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   return <form aria-label="연락 적기" className="stack panel" onSubmit={(event) => {
     event.preventDefault()
-    if (!form.summary.trim()) return setProblem('무슨 이야기를 했는지 적으세요.')
+    if (!form.summary.trim()) return setProblem(planOn ? '연락한 내용이나 계획한 까닭을 적으세요.' : '무슨 이야기를 했는지 적으세요.')
     if (!form.happenedOn) return setProblem('연락한 날짜를 고르세요.')
+    if (planOn && !form.nextStep.trim()) return setProblem('다음 할 일을 적으세요.')
     if (form.nextStepOn && !form.nextStep.trim()) return setProblem('날짜만 있습니다. 다음 할 일을 적거나 날짜를 지우세요.')
     if (form.nextStep.trim() && form.repeatEvery && !form.nextStepOn) return setProblem('되풀이하려면 언제까지인지 날짜를 고르세요.')
     setProblem(null)
     add.mutate({ partnerId, opportunityId: form.opportunityId, contactId: form.contactId || null, kind: form.kind,
       happenedOn: form.happenedOn, summary: form.summary.trim(), nextStep: form.nextStep.trim() || null, nextStepOn: form.nextStepOn || null,
       repeatEvery: form.nextStep.trim() && form.repeatEvery || null },
-    { onSuccess: () => onDone ? onDone(form.happenedOn) : setForm({ ...empty, kind: form.kind, contactId: form.contactId, opportunityId: form.opportunityId }) })
+    { onSuccess: (made) => onDone ? onDone(form.happenedOn, made) : setForm({ ...empty, kind: form.kind, contactId: form.contactId, opportunityId: form.opportunityId }) })
   }}>
     {/* Emptied once the save is finished, so nothing is typed into it until then. */}
     <fieldset disabled={add.isPending}>
     <fieldset className="pills"><legend>종류</legend>{KINDS.map((kind) => <label key={kind}>
       <input type="radio" name="kind" checked={form.kind === kind} onChange={() => set({ kind })} /><span>{KIND_NAMES[kind]}</span></label>)}</fieldset>
-    <label>무슨 이야기를 했나<textarea rows={2} maxLength={500} value={form.summary} onChange={(event) => set({ summary: event.target.value })} /></label>
+    <label>{planOn ? '연락한 내용이나 계획한 까닭' : '무슨 이야기를 했나'}<textarea rows={2} maxLength={500} value={form.summary} onChange={(event) => set({ summary: event.target.value })} /></label>
     <div className="fields">
       <label>날짜<input type="date" value={form.happenedOn} onChange={(event) => set({ happenedOn: event.target.value })} /></label>
       <label>담당자<select value={form.contactId} onChange={(event) => set({ contactId: event.target.value })}>
@@ -77,7 +81,7 @@ export function LogForm({ projectId, partnerId, opportunityId = null, deals, onD
       </select></label>}
     </div>
     <div className="fields">
-      <label>다음 할 일<input maxLength={200} value={form.nextStep} placeholder="예: 견적 보내기" onChange={(event) => set({ nextStep: event.target.value })} /></label>
+      <label>다음 할 일<input maxLength={200} value={form.nextStep} placeholder={planOn ? '예: 방문' : '예: 견적 보내기'} onChange={(event) => set({ nextStep: event.target.value })} /></label>
       <label>언제까지<input type="date" value={form.nextStepOn} onChange={(event) => set({ nextStepOn: event.target.value })} /></label>
       {form.nextStep.trim() && <RepeatSelect value={form.repeatEvery} onChange={(repeatEvery) => set({ repeatEvery })} />}
     </div>

@@ -86,3 +86,14 @@ test('a partner of the ERP is not changed here, and one that is gone keeps its r
   await page.getByRole('button', { name: '적기' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
 })
+
+test('a number is called without its extension, which is shown beside it', async ({ page, crm }) => {
+  await crm.send('post', '/crm-contacts', { partnerId: crm.partner('hanbit'), contactName: '김민지', phone: '02-1234-5678-123', active: true })
+  for (const path of [`partners/${crm.partner('hanbit')}`, 'contacts', 'search?find=12345678']) {
+    await crm.open(path)
+    await expect(page.getByRole('link', { name: '02-1234-5678-123' })).toHaveAttribute('href', 'tel:0212345678')
+    await expect(page.getByText('내선 123', { exact: true })).toBeVisible()
+    await page.addStyleTag({ content: 'body { letter-spacing: .12em }' })
+    await sound(page)
+  }
+})

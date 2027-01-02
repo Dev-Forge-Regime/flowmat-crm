@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, dueFor, isWaiting, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff, waitOf } from './deal'
-import { addDays, agoText, companyName, isDay, weekOf, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
+import { addDays, agoText, companyName, isDay, weekOf, closeRange, day, due, dueText, groupBy, phoneOf, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -134,15 +134,28 @@ it('counts the steps of one person that are due', () => {
   expect(dueFor([step('kim', '2027-01-04'), step('kim', '2027-01-05'), step('kim', '2027-01-06'), step('kim', null), step('lee', '2027-01-01')], 'kim', '2027-01-05')).toBe(2)
 })
 
-it('makes a phone link dial the first number and nothing after it', () => {
-  const dialled: [string | null, string | null][] = [
+it('makes a phone link dial the first number, and finds its extension', () => {
+  const cases: [string | null, string | null, string?][] = [
     ['010-1234-5678', '01012345678'], ['010 1234 0678', '01012340678'], ['(02) 123-4567', '021234567'], ['1588-1234', '15881234'], ['123-4567', '1234567'],
-    ['+82 10-1234-5678', '+821012345678'], ['+82 (0)10-1234-5678', '+821012345678'], ['+86 138 1234 0678', '+8613812340678'], ['0505 123 4567', '05051234567'],
-    ['031-123-4567 내선 12', '0311234567'], ['031-123-4567 (12)', '0311234567'], ['031-123-4567(12)', '0311234567'], ['02-123-4567~8', '021234567'],
+    ['+82 10-1234-5678', '+821012345678'], ['+82 (0)10-1234-5678', '+821012345678'], ['+82 10 1234 5678', '+821012345678'], ['+82 2 123 4567', '+8221234567'],
+    ['+86 138 1234 0678', '+8613812340678'], ['0505 123 4567', '05051234567'], ['0507-1234-5678', '050712345678'], ['031-1234-5678', '03112345678'],
+    ['031-123-4567 (12)', '0311234567'], ['031-123-4567(12)', '0311234567'], ['02-123-4567~8', '021234567'],
     ['010-1111-2222 / 02-333-4444', '01011112222'], ['010-1111-2222,02-333-4444', '01011112222'], ['010-1111-2222 02-333-4444', '01011112222'],
     ['1588-1234 010-1111-2222', '15881234'], ['010-1111-2222 +82 2-333-4444', '01011112222'], ['대표 02-333-4444', '023334444'],
-    ['내선 12', null], ['123-456', null], ['', null], [null, null]]
-  for (const [text, number] of dialled) expect(dialOf(text), String(text)).toBe(number)
+    ['내선 12', null], ['123-456', null], ['', null], [null, null],
+    // A group after a whole number.
+    ['02-1234-5678-123', '0212345678', '123'], ['02-123-4567-12', '021234567', '12'], ['(02)1234-5678-1234', '0212345678', '1234'], ['0212345678-123', '0212345678', '123'],
+    ['031.123.4567.8', '0311234567', '8'], ['070-1234-5678-01', '07012345678', '01'], ['0507-1234-5678-12', '050712345678', '12'],
+    ['010-1234-5678-9', '01012345678', '9'], ['1588-1234-5', '15881234', '5'], ['1661-1234-123', '16611234', '123'],
+    ['+82-2-1234-5678-123', '+82212345678', '123'], ['+82 (0)2-1234-5678-123', '+82212345678', '123'], ['+82 10-1234-5678-9', '+821012345678', '9'],
+    // One that is marked.
+    ['031-123-4567 내선 12', '0311234567', '12'], ['02-1234-5678(내선번호: 123)', '0212345678', '123'], ['02-1234-5678, 내선 123', '0212345678', '123'],
+    ['02-1234-5678 ext. 123', '0212345678', '123'], ['02-1234-5678 EXT123', '0212345678', '123'], ['02-1234-5678#123', '0212345678', '123'], ['1588-1234 # 3', '15881234', '3'],
+    ['010-1234-5678 내선 7', '01012345678', '7'], ['+1 212-555-0123 ext 45', '+12125550123', '45'], ['02-1234-5678-9 내선 12', '0212345678', '12'],
+    // Not sure enough: dialled as before, and no extension said.
+    ['+1-212-555-0123-45', '+1212555012345'], ['123-4567-89', '123456789'], ['02-1234-5678-123456', '0212345678123456'], ['02-1234-5678-12-3', '0212345678123'],
+    ['02-1234-5678 내선 010-1111-2222', '0212345678'], ['1588-1234 010-1111-2222 내선 3', '15881234']]
+  for (const [text, dial, extension = null] of cases) expect(phoneOf(text), String(text)).toEqual(dial && { dial, extension })
 })
 
 it('cuts days into weeks from Monday, across a year too', () => {

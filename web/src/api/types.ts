@@ -21,6 +21,21 @@ export interface Contact {
   note: string | null
   active: boolean
   version: number
+  /** The contact it was merged into, which took its place. */
+  mergedInto: string | null
+}
+
+export type ContactField = 'contactName' | 'jobTitle' | 'phone' | 'email' | 'note'
+type ContactDetails = Pick<Contact, ContactField>
+
+/** One contact made of two: what both were before it, and the activities that moved. */
+export interface ContactMerge {
+  mergedId: string
+  merged: ContactDetails
+  kept: ContactDetails
+  activities: { activityId: string; happenedOn: string; summary: string }[]
+  mergedBy: string
+  mergedAt: string
 }
 
 export interface Activity {

@@ -71,9 +71,12 @@ public class SearchService {
                 row.getString("contact_name"), row.getString("job_title"), row.getString("phone"), row.getString("partner_id"),
                 name(known, row.getString("partner_id")), row.getBoolean("active"))));
         List<Partner> found = shown("partners", more, master.local()
-            ? words.query("select * from crm_customer c where c.project_id = :project and ("
-                + words.inAll(null, "c.customer_name", "c.email") + words.orDigits("c.phone", "c.business_number")
-                + ") order by c.active desc, c.customer_name limit :limit", (row, at) -> new Partner(row.getString("customer_id"),
+            // One merged into another is not found itself: what it was called and its numbers find the one that took its place.
+            ? words.query("select * from crm_customer c where c.project_id = :project and not exists (select 1 from crm_customer_merge g "
+                + "where g.merged_id = c.customer_id) and (" + words.inAll(null, "c.customer_name", "c.email")
+                + words.orDigits("c.phone", "c.business_number") + " or exists (select 1 from crm_customer_merge g join crm_customer m "
+                + "on m.customer_id = g.merged_id where g.kept_id = c.customer_id and (" + words.inAll(null, "m.customer_name", "m.email")
+                + words.orDigits("m.phone", "m.business_number") + "))) order by c.active desc, c.customer_name limit :limit", (row, at) -> new Partner(row.getString("customer_id"),
                     row.getString("customer_name"), row.getString("phone"), row.getBoolean("active")))
             : words.partners());
         List<Activity> activities = shown("activities", more, words.query("""

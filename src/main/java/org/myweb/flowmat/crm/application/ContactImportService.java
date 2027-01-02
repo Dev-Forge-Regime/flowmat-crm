@@ -65,6 +65,7 @@ public class ContactImportService {
             }
             ImportResponse result = ImportResponse.of(request.dryRun(), rows);
             if (result.saved()) {
+                made.stream().map(CrmContact::getPartnerId).distinct().sorted().forEach(partners::hold);
                 contacts.saveAllAndFlush(made);
             }
             return result;

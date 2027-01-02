@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, RepeatEvery, Settings, StageTotals,
+  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerField, CustomerHoldings, CustomerInput, CustomerMerge, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, RepeatEvery, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -280,6 +280,26 @@ export function useSaveCustomer(projectId: string) {
   return useCrmMutation(projectId, ({ of, input }: { of: Customer | null; input: CustomerInput }) => of
     ? call<Customer>('PUT', `/crm-customers/${encodeURIComponent(of.customerId)}`, { projectId, ...input, expectedVersion: of.version })
     : create(input))
+}
+
+/** How much would move with this customer. */
+export function useHoldings(projectId: string, customerId: string) {
+  return useQuery({
+    enabled: customerId !== '', queryKey: ['crm', projectId, 'holdings', customerId], queryFn: () => call<CustomerHoldings>('GET', `/crm-customers/${encodeURIComponent(customerId)}/holdings`),
+  })
+}
+
+/** Makes one customer of two from the versions they were read at. */
+export function useMergeCustomers(projectId: string) {
+  const create = useCreate<Customer>(projectId, '/crm-customers/merge')
+  return useCrmMutation(projectId, ({ kept, merged, choices }: { kept: Customer; merged: Customer; choices: Partial<Record<CustomerField, 'kept' | 'merged'>> }) =>
+    create({ keptId: kept.customerId, keptVersion: kept.version, mergedId: merged.customerId, mergedVersion: merged.version, choices }))
+}
+
+export function useCustomerMerges(projectId: string, customerId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'customer-merges', customerId], queryFn: () => call<CustomerMerge[]>('GET', `/crm-customers/${encodeURIComponent(customerId)}/merges`),
+  })
 }
 
 export function useImport(projectId: string, kind: 'crm-contacts' | 'crm-customers') {

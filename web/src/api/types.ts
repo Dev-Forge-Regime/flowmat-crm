@@ -197,6 +197,29 @@ export interface Customer {
   email: string | null
   active: boolean
   version: number
+  /** The customer it was merged into, which took its place. */
+  mergedInto: string | null
+}
+
+export type CustomerField = 'customerName' | 'businessNumber' | 'phone' | 'email'
+
+/** What a merge of a customer would move. */
+export interface CustomerHoldings {
+  deals: number
+  contacts: number
+  activities: number
+}
+
+/** One customer made of two: what both were before it, and what moved. */
+export interface CustomerMerge {
+  mergedId: string
+  merged: Pick<Customer, CustomerField>
+  kept: Pick<Customer, CustomerField>
+  deals: { opportunityId: string; opportunityNumber: string; title: string }[]
+  contacts: { contactId: string; contactName: string }[]
+  activities: ContactMerge['activities']
+  mergedBy: string
+  mergedAt: string
 }
 
 export type CustomerInput = Pick<Customer, 'customerName' | 'businessNumber' | 'phone' | 'email' | 'active'>

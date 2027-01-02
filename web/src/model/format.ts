@@ -102,3 +102,8 @@ export function closeRange(close: CloseIn, now = today()): { closeFrom?: string;
   const first = close === 'this' ? 0 : 1
   return { closeFrom: start(first), closeTo: addDays(start(first + 1), -1) }
 }
+
+/** A company's name without what is written in many ways: its legal form, spaces and case. */
+export function companyName(name: string): string {
+  return name.replace(/\(주\)|㈜|주식회사|\s/g, '').toLowerCase()
+}

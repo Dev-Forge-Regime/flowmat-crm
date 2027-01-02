@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { useContacts, useCustomers, useFollowUps, useNameOf, usePartnerActivities, usePartnerDeals, usePartners, useSettings } from '../api/queries'
 import type { Activity, Contact, DealRow, Partner } from '../api/types'
 import { openWith, STAGE_NAMES } from '../model/deal'
@@ -7,6 +7,7 @@ import { agoText, day, due, groupBy, month, won } from '../model/format'
 import { Failure, Loading, PhoneLink } from './common'
 import { ContactForm } from './Contacts'
 import { CustomerForm } from './Customers'
+import { MergeCustomersDialog, CustomerMergesDialog } from './MergeCustomers'
 import { NewDeal } from './NewDeal'
 import { Step } from './Step'
 import { LogForm, Past } from './Timeline'
@@ -17,8 +18,14 @@ const CLOSED = 5
 export function CustomerPage() {
   const { projectId = '', partnerId = '' } = useParams()
   const partners = usePartners(projectId)
+  const settings = useSettings()
+  const customers = useCustomers(projectId)
+  // The address of a customer merged into another leads to that one, which says so.
+  const old = customers.data?.find((one) => one.customerId === partnerId)
+  if (old?.mergedInto) return <Navigate to={`../partners/${encodeURIComponent(old.mergedInto)}`} state={{ merged: old.customerName }} replace />
+  const waiting = partners.isPending || settings.isPending || (settings.data?.master === 'local' && customers.isPending)
   return <main id="main" className="page">
-    {partners.isPending ? <Loading what="고객" /> : partners.isError ? <Failure error={partners.error} retry={() => partners.refetch()} />
+    {waiting ? <Loading what="고객" /> : partners.isError ? <Failure error={partners.error} retry={() => partners.refetch()} />
       : <View key={partnerId} projectId={projectId} partnerId={partnerId} partner={partners.data.find((one) => one.partnerId === partnerId)} />}
   </main>
 }
@@ -29,13 +36,21 @@ function View({ projectId, partnerId, partner }: { projectId: string; partnerId:
   const own = customers.data?.find((one) => one.customerId === partnerId)
   const deals = usePartnerDeals(projectId, partnerId)
   const activities = usePartnerActivities(projectId, partnerId)
-  const [open, setOpen] = useState<'deal' | 'customer' | null>(null)
+  const [open, setOpen] = useState<'deal' | 'customer' | 'merge' | 'merges' | null>(null)
+  const arrived = (useLocation().state as { merged?: string } | null)?.merged
+  const [notice, setNotice] = useState(arrived ? `${arrived}: 이 고객에 합쳐졌습니다.` : '')
+  const line = useRef<HTMLParagraphElement>(null)
+  const others = (customers.data ?? []).filter((one) => one.customerId !== partnerId && !one.mergedInto)
+  const tookIn = customers.data?.some((one) => one.mergedInto === partnerId)
   const sums = openWith(deals.data?.items ?? [])
   const last = activities.data?.pages[0]?.[0]
   return <>
     <div className="title"><h1>{partner?.partnerName ?? '이름을 알 수 없는 고객'}</h1><div className="row">
+      {tookIn && <button type="button" className="quiet" onClick={() => setOpen('merges')}>합친 기록</button>}
+      {own && others.length > 0 && <button type="button" className="quiet" onClick={() => setOpen('merge')}>합치기</button>}
       {own && <button type="button" onClick={() => setOpen('customer')}>고객 고치기</button>}
       {partner?.active && partner.customer && <button type="button" className="primary" onClick={() => setOpen('deal')}>새 기회</button>}</div></div>
+    <p ref={line} tabIndex={-1} role="status" className={notice ? 'notice' : 'hidden'}>{notice}</p>
     {!partner && <p className="notice">{local ? '고객' : '거래처'} 목록에 없습니다. 남은 기록만 보입니다.</p>}
     {partner && !partner.active && <p className="notice">꺼진 {local ? '고객' : '거래처'}입니다. 기록은 그대로 있습니다.</p>}
     {deals.isSuccess && activities.isSuccess && <p className="summary">{last ? <>마지막 연락 <b>{agoText(last.happenedOn)}</b></> : '아직 연락한 적이 없습니다'}
@@ -59,6 +74,9 @@ function View({ projectId, partnerId, partner }: { projectId: string; partnerId:
       </section>
     </div>
     {open === 'deal' && <NewDeal projectId={projectId} partnerId={partnerId} onClose={() => setOpen(null)} />}
+    {open === 'merges' && own && <CustomerMergesDialog projectId={projectId} of={own} onClose={() => setOpen(null)} />}
+    {open === 'merge' && own && <MergeCustomersDialog projectId={projectId} kept={own} others={others} onClose={() => setOpen(null)}
+      onDone={(merged) => { setOpen(null); setNotice(`${merged.customerName}: 이 고객에 합쳤습니다.`); setTimeout(() => line.current?.focus()) }} />}
     {open === 'customer' && own && <CustomerForm projectId={projectId} of={own} known={customers.data ?? []} onClose={() => setOpen(null)} />}
   </>
 }

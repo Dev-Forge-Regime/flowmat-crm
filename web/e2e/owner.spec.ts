@@ -9,7 +9,8 @@ test('a deal is given to someone else, and only mine can be shown', async ({ pag
   await expect(page.getByLabel('맡은 사람').getByRole('option')).toHaveText(['김하늘 (나)', '이도윤', 'viewer'])
   await page.getByLabel('맡은 사람').selectOption('editor')
   await page.getByRole('button', { name: '저장' }).click()
-  await expect(page.getByRole('button', { name: '저장' })).toBeDisabled()
+  // The history says it was saved; a button that cannot be pressed may only mean it is being saved.
+  await expect(page.getByText(/^맡은 사람: 김하늘 → 이도윤/)).toBeVisible()
 
   await crm.open('board')
   await expect(page.getByText('맡은 사람 이도윤')).toBeVisible()

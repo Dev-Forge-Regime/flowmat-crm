@@ -72,6 +72,8 @@ test('a confirmed quote offers to close the deal as won', async ({ page, crm }) 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: '수주로 닫기' }).click()
   await expect(page.getByRole('button', { name: '수주', exact: true, pressed: true })).toBeVisible()
+  // Locked for good, not only while the save runs.
+  await expect(page.getByRole('textbox', { name: '메모' })).toBeEnabled()
   await expect(page.getByLabel('고객')).toBeDisabled()
 })
 

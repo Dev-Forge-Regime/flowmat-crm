@@ -109,7 +109,7 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
       flowMat.signal('SIGCONT')
     }
     await page.getByRole('button', { name: '저장' }).click()
-    await expect(page.getByRole('button', { name: '저장' })).toBeDisabled({ timeout: 15_000 })
+    await expect.poll(async () => (await api<{ note: string }>('GET', `/opportunities/${dealUrl.split('/').pop()}`)).note, { timeout: 15_000 }).toBe('끊긴 사이에 적음')
   })
 
   await test.step('signing out here signs out of FlowMat too', async () => {

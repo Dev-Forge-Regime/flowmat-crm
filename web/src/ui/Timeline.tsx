@@ -55,6 +55,8 @@ function LogForm({ projectId, deal }: { projectId: string; deal: Deal }) {
       happenedOn: form.happenedOn, summary: form.summary.trim(), nextStep: form.nextStep.trim() || null, nextStepOn: form.nextStepOn || null },
     { onSuccess: () => setForm({ ...empty, kind: form.kind, contactId: form.contactId }) })
   }}>
+    {/* Emptied once the save is finished, so nothing is typed into it until then. */}
+    <fieldset disabled={add.isPending}>
     <fieldset className="pills"><legend>종류</legend>{KINDS.map((kind) => <label key={kind}>
       <input type="radio" name="kind" checked={form.kind === kind} onChange={() => set({ kind })} /><span>{KIND_NAMES[kind]}</span></label>)}</fieldset>
     <label>무슨 이야기를 했나<textarea rows={2} maxLength={500} value={form.summary} onChange={(event) => set({ summary: event.target.value })} /></label>
@@ -71,5 +73,6 @@ function LogForm({ projectId, deal }: { projectId: string; deal: Deal }) {
     </div>
     <Problem text={problem ?? (add.isError ? messageOf(add.error) : null)} />
     <p className="row end"><button type="submit" className="primary" disabled={add.isPending}>적기</button></p>
+    </fieldset>
   </form>
 }

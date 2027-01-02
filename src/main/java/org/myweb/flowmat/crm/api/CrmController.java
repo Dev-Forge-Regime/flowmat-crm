@@ -5,12 +5,14 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.api.dto.request.BulkChangeRequest;
 import org.myweb.flowmat.crm.api.dto.request.ContactImportRequest;
+import org.myweb.flowmat.crm.api.dto.request.ContactMergeRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityRequest;
 import org.myweb.flowmat.crm.api.dto.request.QuoteLinkRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDateRequest;
 import org.myweb.flowmat.crm.api.dto.request.StepDoneRequest;
+import org.myweb.flowmat.crm.api.dto.response.ContactMergeResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmActivityResponse;
 import org.myweb.flowmat.crm.api.dto.response.CrmContactResponse;
 import org.myweb.flowmat.crm.api.dto.response.ForecastResponse;
@@ -22,6 +24,7 @@ import org.myweb.flowmat.crm.api.dto.response.OpportunityResponse;
 import org.myweb.flowmat.crm.api.dto.response.OpportunityStageTotals;
 import org.myweb.flowmat.crm.api.dto.response.SearchResponse;
 import org.myweb.flowmat.crm.application.ContactImportService;
+import org.myweb.flowmat.crm.application.ContactMergeService;
 import org.myweb.flowmat.crm.application.CrmService;
 import org.myweb.flowmat.crm.application.ForecastService;
 import org.myweb.flowmat.crm.application.OpportunitySearchService;
@@ -47,6 +50,7 @@ public class CrmController {
     private final OpportunitySearchService opportunitySearch;
     private final ForecastService forecasts;
     private final ContactImportService contactImports;
+    private final ContactMergeService contactMerges;
     private final SearchService search;
 
     /** A few deals, contacts, customers and activities that have every word, or the phone number. */
@@ -71,6 +75,18 @@ public class CrmController {
     @PostMapping("/crm-contacts/import")
     public ApiResponse<ImportResponse> importContacts(@RequestBody(required = false) ContactImportRequest request) {
         return ApiResponse.ok(contactImports.importRows(request));
+    }
+
+    /** Makes one contact of two that are the same person; there is no undoing it. */
+    @PostMapping("/crm-contacts/merge")
+    public ApiResponse<CrmContactResponse> mergeContacts(@RequestBody(required = false) ContactMergeRequest request) {
+        return ApiResponse.ok(contactMerges.merge(request));
+    }
+
+    /** What was merged into the contact, and what each looked like before. */
+    @GetMapping("/crm-contacts/{contactId}/merges")
+    public ApiResponse<List<ContactMergeResponse>> mergesInto(@PathVariable("contactId") String contactId) {
+        return ApiResponse.ok(contactMerges.mergesInto(contactId));
     }
 
     @PutMapping("/crm-contacts/{contactId}")

@@ -91,6 +91,7 @@ public class CrmService {
     private final IdGenerator ids;
     private final TransactionTemplate transaction;
     private final CreateRequests requests;
+    private final ContactMerges merges;
 
     // Contacts (decision 2).
 
@@ -99,10 +100,11 @@ public class CrmService {
         String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
         Map<String, String> names = partnerNames(project);
+        Map<String, String> into = merges.of(project);
         return contacts.findAllByProjectId(project).stream()
             .filter(one -> Fields.blank(partnerId) || partnerId.trim().equals(one.getPartnerId()))
             .sorted(Comparator.comparing(CrmContact::getContactName, String.CASE_INSENSITIVE_ORDER))
-            .map(one -> contact(one, names)).toList();
+            .map(one -> contact(one, names, into.get(one.getContactId()))).toList();
     }
 
     public CrmContactResponse addContact(CrmContactRequest request) {
@@ -115,7 +117,13 @@ public class CrmService {
         partnerNames(project);
         CrmContact made = newContact(project, partner, request, user.requireId());
         String contactId = requests.once(project, request.requestId(), "contact", request, () -> contacts.saveAndFlush(made).getContactId());
-        return contact(contacts.findById(contactId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)), partnerNames(project));
+        return contact(contactId);
+    }
+
+    /** One contact as it is now; the caller has checked who asks. */
+    CrmContactResponse contact(String contactId) {
+        CrmContact found = contacts.findById(contactId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return contact(found, partnerNames(found.getProjectId()), merges.of(found.getProjectId()).get(contactId));
     }
 
     /** A contact as the request has it, checked but not saved. */
@@ -146,6 +154,7 @@ public class CrmService {
             if (request.expectedVersion() == null || request.expectedVersion() != contact.getVersion()) {
                 throw conflict("The contact changed since it was opened; reload it and try again.");
             }
+            merges.requireNotMerged(contactId);
             fill(contact, request);
             if (request.active() != null) {
                 contact.setActive(request.active());
@@ -155,7 +164,7 @@ public class CrmService {
             contact.setUpdatedAt(now());
             return contacts.saveAndFlush(contact);
         });
-        return contact(saved, partnerNames(saved.getProjectId()));
+        return contact(saved, partnerNames(saved.getProjectId()), null);
     }
 
     private void fill(CrmContact contact, CrmContactRequest request) {
@@ -206,8 +215,19 @@ public class CrmService {
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         CrmActivity made = activity(project, partner, request, request.opportunityId(), user.requireId());
         partnerNames(project);
-        String activityId = requests.once(project, request.requestId(), "activity", request, () -> activities.saveAndFlush(made).getActivityId());
+        String activityId = requests.once(project, request.requestId(), "activity", request, () -> {
+            holdContact(made);
+            return activities.saveAndFlush(made).getActivityId();
+        });
         return activityResponses(project, List.of(activities.findById(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)))).get(0);
+    }
+
+    /** Keeps the activity's contact from being merged away until the activity is saved, and refuses one that was. Before any activity is locked. */
+    private void holdContact(CrmActivity made) {
+        if (made != null && made.getContactId() != null) {
+            contacts.findForUpdate(made.getContactId());
+            merges.requireNotMerged(made.getContactId());
+        }
     }
 
     /** The activity the request asks for, checked but not saved. */
@@ -265,6 +285,7 @@ public class CrmService {
         CrmActivity next = followUp == null ? null
             : activity(project, partner(project, opened.getPartnerId()), followUp, opened.getOpportunityId(), user.requireId());
         CrmActivity saved = transaction.execute(status -> {
+            holdContact(next);
             CrmActivity activity = activities.findForUpdate(activityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             if (activity.getNextStepDoneAt() == null) {
                 activity.setNextStepDoneAt(now());
@@ -763,10 +784,10 @@ public class CrmService {
             RoundingMode.DOWN);
     }
 
-    private static CrmContactResponse contact(CrmContact one, Map<String, String> names) {
+    private static CrmContactResponse contact(CrmContact one, Map<String, String> names, String mergedInto) {
         return new CrmContactResponse(one.getContactId(), one.getProjectId(), one.getPartnerId(), names.get(one.getPartnerId()),
             one.getContactName(), one.getJobTitle(), one.getPhone(), one.getEmail(), one.getNote(), one.isActive(), one.getVersion(),
-            one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(), one.getUpdatedAt());
+            one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(), one.getUpdatedAt(), mergedInto);
     }
 
     Map<String, String> partnerNames(String project) {

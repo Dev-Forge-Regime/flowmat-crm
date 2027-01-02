@@ -92,6 +92,7 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 .deals .money { text-align: right; white-space: nowrap; }
 .deals .pick { width: 44px; padding-right: 0; } .pick input { width: 20px; min-height: 24px; accent-color: var(--accent); }
 .deals tr[data-picked='true'] { background: var(--accent-soft); }
+.merge { width: 100%; border-collapse: collapse; table-layout: fixed; } .merge :is(th, td) { padding: 4px 8px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); font-weight: 400; } .merge th { color: var(--soft); font-size: .875rem; } .merge th:first-child { width: 52px; }
 .picked { position: sticky; top: 0; z-index: 1; }
 
 .tabs { display: none; }

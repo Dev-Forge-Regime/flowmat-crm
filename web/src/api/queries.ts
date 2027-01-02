@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, BulkChange, Contact, ContactInput, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -215,6 +215,28 @@ export function useSaveContact(projectId: string) {
   return useCrmMutation(projectId, ({ of, input }: { of: Contact | null; input: ContactInput }) => of
     ? call<Contact>('PUT', `/crm-contacts/${encodeURIComponent(of.contactId)}`, { projectId, ...input, expectedVersion: of.version })
     : create(input))
+}
+
+/** The activities with one contact, which move when it is merged into another. */
+export function useContactActivities(projectId: string, contact: Contact | null) {
+  return useQuery({
+    enabled: contact !== null, queryKey: ['crm', projectId, 'contact-activities', contact?.contactId],
+    queryFn: async () => (await call<Activity[]>('GET', withQuery('/crm-activities', { projectId, partnerId: contact?.partnerId })))
+      .filter((one) => one.contactId === contact?.contactId),
+  })
+}
+
+/** Makes one contact of two from the versions they were read at. */
+export function useMergeContacts(projectId: string) {
+  const create = useCreate<Contact>(projectId, '/crm-contacts/merge')
+  return useCrmMutation(projectId, ({ kept, merged, choices }: { kept: Contact; merged: Contact; choices: Partial<Record<ContactField, 'kept' | 'merged'>> }) =>
+    create({ keptId: kept.contactId, keptVersion: kept.version, mergedId: merged.contactId, mergedVersion: merged.version, choices }))
+}
+
+export function useContactMerges(projectId: string, contactId: string) {
+  return useQuery({
+    queryKey: ['crm', projectId, 'merges', contactId], queryFn: () => call<ContactMerge[]>('GET', `/crm-contacts/${encodeURIComponent(contactId)}/merges`),
+  })
 }
 
 export function useCustomers(projectId: string) {

@@ -98,6 +98,8 @@ export interface Deal {
   lostCategory: LostCategory | null
   /** The day of its latest activity; null when there is none. */
   lastActivityOn: string | null
+  /** When it last came to the stage it is at; null when no change kept says so. */
+  stageSince: string | null
   createdAt: string
   version: number
 }

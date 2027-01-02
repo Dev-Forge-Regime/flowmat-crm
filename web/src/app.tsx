@@ -16,6 +16,7 @@ import { SearchBox, SearchPage } from './ui/Search'
 import { useDueCount } from './ui/dueCount'
 import { applyTheme, savedTheme, type Theme } from './ui/theme'
 import { Today } from './ui/Today'
+import { Waiting } from './ui/Waiting'
 import { Week } from './ui/Week'
 
 // Coming back from another window counts as well as from another tab; on its own the library hears only the tab.
@@ -44,6 +45,7 @@ const router = createBrowserRouter([
       { path: 'board', element: <Board /> },
       { path: 'deals', element: <DealList /> },
       { path: 'deals/:dealId', element: <DealPage /> },
+      { path: 'waiting', element: <Waiting /> },
       { path: 'forecast', element: <ForecastPage /> },
       { path: 'contacts', element: <Contacts /> },
       { path: 'customers', element: <Customers /> },

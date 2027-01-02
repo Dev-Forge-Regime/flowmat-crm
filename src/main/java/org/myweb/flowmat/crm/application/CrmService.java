@@ -357,7 +357,8 @@ public class CrmService {
         Map<String, String> names = partnerNames(project);
         Map<String, List<OpportunityLineResponse>> linesOf = lineResponses(project, found.stream().map(Opportunity::getOpportunityId).toList());
         Map<String, LocalDate> lastOn = lastActivities(project, found.stream().map(Opportunity::getOpportunityId).toList());
-        return found.stream().map(one -> opportunity(one, names, linesOf, lastOn)).toList();
+        Map<String, OffsetDateTime> since = stagesSince(found.stream().map(Opportunity::getOpportunityId).toList());
+        return found.stream().map(one -> opportunity(one, names, linesOf, lastOn, since)).toList();
     }
 
     public OpportunityResponse opportunity(String opportunityId) {
@@ -750,7 +751,12 @@ public class CrmService {
 
     private OpportunityResponse opportunity(Opportunity one) {
         return opportunity(one, partnerNames(one.getProjectId()), lineResponses(one.getProjectId(), List.of(one.getOpportunityId())),
-            lastActivities(one.getProjectId(), List.of(one.getOpportunityId())));
+            lastActivities(one.getProjectId(), List.of(one.getOpportunityId())), stagesSince(List.of(one.getOpportunityId())));
+    }
+
+    private Map<String, OffsetDateTime> stagesSince(List<String> opportunityIds) {
+        return opportunityIds.isEmpty() ? Map.of() : changes.stagesSince(opportunityIds).stream()
+            .collect(Collectors.toMap(OpportunityChangeRepository.StageSince::getOpportunityId, OpportunityChangeRepository.StageSince::getSince));
     }
 
     Map<String, LocalDate> lastActivities(String project, List<String> opportunityIds) {
@@ -774,13 +780,14 @@ public class CrmService {
     }
 
     private OpportunityResponse opportunity(Opportunity one, Map<String, String> names, Map<String, List<OpportunityLineResponse>> linesOf,
-                                            Map<String, LocalDate> lastOn) {
+                                            Map<String, LocalDate> lastOn, Map<String, OffsetDateTime> since) {
         SalesOrderView order = one.getSalesOrderId() == null ? null : salesOrders.find(one.getProjectId(), one.getSalesOrderId()).orElse(null);
         return new OpportunityResponse(one.getOpportunityId(), one.getProjectId(), one.getOpportunityNumber(), one.getPartnerId(),
             names.get(one.getPartnerId()), one.getTitle(), one.getStage(), one.getExpectedAmount(), one.getProbability(),
             weighted(one), one.getExpectedCloseOn(), one.getOwnerId(), one.getLostReason(), one.getNote(), one.getSalesOrderId(),
             order == null ? null : order.orderNumber(), order == null ? null : order.status(),
-            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getLostCategory(), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
+            linesOf.getOrDefault(one.getOpportunityId(), List.of()), lastOn.get(one.getOpportunityId()), one.getLostCategory(), since.get(one.getOpportunityId()),
+            one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
             one.getUpdatedAt());
     }
 

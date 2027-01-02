@@ -278,7 +278,30 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call(OWNER, post(path + "/quote"), Map.of("salesOrderId", "so-h-" + tag), 200);
         assertEquals("proposal", call(OWNER, get(path + "/changes"), null, 200).get(0).path("to").asText());
         call("unrelated-user", get(path + "/changes"), null, 403);
+
+        // Since when it is at its stage, by what was kept: the last time it came there, which a change of anything else does not move.
+        java.time.OffsetDateTime came = since(path);
+        assertEquals(came.toInstant(), java.time.Instant.parse(call(OWNER, get(path + "/changes"), null, 200).get(0).path("changedAt").asText()));
+        Map<String, Object> next = opportunity(project, partner, "Rye", "proposal", "1700", 3L);
+        call(OWNER, put(path), next, 200);
+        assertEquals(came, since(path));
+        for (String stage : List.of("qualified", "proposal")) {
+            next.put("stage", stage);
+            next.put("expectedVersion", call(OWNER, get(path), null, 200).path("version").asLong());
+            call(OWNER, put(path), next, 200);
+        }
+        assertTrue(since(path).isAfter(came));
+        // Made at its stage, nothing was kept of it, and nothing is guessed.
+        JsonNode made = call(OWNER, post("/opportunities"), opportunity(project, partner, "Cakes", "proposal", null, null), 200);
+        assertTrue(made.has("stageSince") && made.path("stageSince").isNull());
+        JsonNode listed = call(OWNER, get("/opportunities").param("projectId", project).param("open", "true"), null, 200);
+        assertEquals(2, listed.size());
+        listed.forEach(one -> assertEquals(one.path("title").asText().equals("Cakes"), one.path("stageSince").isNull()));
         call(OWNER, get("/opportunities/none/changes"), null, 404);
+    }
+
+    private java.time.OffsetDateTime since(String path) throws Exception {
+        return java.time.OffsetDateTime.parse(call(OWNER, get(path), null, 200).path("stageSince").asText());
     }
 
     /** A file of contacts is saved whole or not at all; rows that are here already are skipped, so sending it again adds nothing. */

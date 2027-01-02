@@ -123,7 +123,10 @@ public class CrmService {
         PartnerView partner = partner(project, Fields.required(request.partnerId(), "partnerId"));
         partnerNames(project);
         CrmContact made = newContact(project, partner, request, user.requireId());
-        String contactId = requests.once(project, request.requestId(), "contact", request, () -> contacts.saveAndFlush(made).getContactId());
+        String contactId = requests.once(project, request.requestId(), "contact", request, () -> {
+            partners.hold(made.getPartnerId());
+            return contacts.saveAndFlush(made).getContactId();
+        });
         return contact(contactId);
     }
 
@@ -227,6 +230,7 @@ public class CrmService {
         CrmActivity made = activity(project, partner, request, request.opportunityId(), user.requireId());
         partnerNames(project);
         String activityId = requests.once(project, request.requestId(), "activity", request, () -> {
+            partners.hold(made.getPartnerId());
             holdContact(made);
             return activities.saveAndFlush(made).getActivityId();
         });
@@ -303,6 +307,7 @@ public class CrmService {
             : activity(project, partner(project, opened.getPartnerId()), followUp, opened.getOpportunityId(), user.requireId());
         String userId = user.requireId();
         CrmActivity saved = transaction.execute(status -> {
+            partners.hold(opened.getPartnerId());
             // In the order of their ids, as a merge locks them; the next turn may point at the finished step's contact.
             Stream.of(opened.getContactId(), next == null ? null : next.getContactId()).filter(Objects::nonNull).distinct().sorted()
                 .forEach(contacts::findForUpdate);
@@ -450,6 +455,7 @@ public class CrmService {
         Map<String, ItemView> known = itemsOf(project, request);
         partnerNames(project);
         String opportunityId = requests.once(project, request.requestId(), "opportunity", request, () -> {
+            partners.hold(partner.partnerId());
             List<OpportunityLine> built = fill(opportunity, request, true, partner, known);
             opportunities.lockKey(KEY + project);
             opportunity.setOpportunityNumber(String.format(Locale.ROOT, "OPP-%04d", opportunities.countByProjectId(project) + 1));
@@ -475,6 +481,7 @@ public class CrmService {
         String owner = owner(project, request, opened.getOwnerId());
         askForAnswer(opened);
         Opportunity saved = transaction.execute(status -> {
+            partners.hold(partner.partnerId());
             Opportunity opportunity = opportunities.findForUpdate(opportunityId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             requireVersion(opportunity, request);
             Map<String, String> before = tracked(opportunity);

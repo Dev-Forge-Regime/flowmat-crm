@@ -3,6 +3,8 @@ const KNOWN: [RegExp, string][] = [
   [/^The (opportunity|contact|customer) changed since/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
   [/^This record was changed/, '그사이 다른 사람이 고쳤습니다. 지금 내용을 확인하고 다시 하세요.'],
   [/^Nothing was changed, as these changed since the list was read: (.+)/, '그사이 바뀐 기회가 있어 하나도 고치지 않았습니다: $1. 지금 내용을 다시 불러왔으니 확인하고 다시 하세요.'],
+  [/^The customer (.+) was merged into/, '$1: 다른 고객에 합쳐진 고객입니다. 남은 고객을 쓰세요.'],
+  [/^The customer (.+) has another merged into it/, '$1: 다른 고객을 이미 합친 고객입니다. 그 고객을 남기는 쪽으로 합치세요.'],
   [/^(.+) was merged into (.+); use that one/, '$1 담당자는 다른 담당자와 합쳐졌습니다. 남은 담당자를 쓰세요.'],
   [/has another contact merged into it/, '다른 담당자를 이미 합친 사람입니다. 그 사람을 남기는 쪽으로 합치세요.'],
   [/^This request was saved before/, '앞서 보낸 것이 이미 저장되어 있습니다. 목록에서 확인하고, 고친 내용을 새로 넣으려면 다시 누르세요.'],

@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.access.CurrentUser;
 import org.myweb.flowmat.crm.access.ProjectAccess;
@@ -38,15 +39,17 @@ public class CustomerService {
     private final IdGenerator ids;
     private final TransactionTemplate transaction;
     private final CreateRequests requests;
+    private final CustomerMerges merges;
 
     /** The project's customers, switched-off ones too, by name. */
     public List<CustomerResponse> list(String projectId) {
         requireLocal();
         String project = Fields.required(projectId, "projectId");
         access.requireProjectReadAccess(project);
+        Map<String, String> into = merges.of(project);
         return customers.findAllByProjectId(project).stream()
             .sorted(Comparator.comparing(Customer::getCustomerName, String.CASE_INSENSITIVE_ORDER).thenComparing(Customer::getCustomerId))
-            .map(CustomerService::response).toList();
+            .map(one -> response(one, into.get(one.getCustomerId()))).toList();
     }
 
     public CustomerResponse add(CustomerRequest request) {
@@ -61,7 +64,18 @@ public class CustomerService {
             fill(customer, request);
             return customers.saveAndFlush(customer).getCustomerId();
         });
-        return response(customers.findById(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
+        return one(customerId);
+    }
+
+    /** One customer as it is now; the caller has checked who asks. */
+    CustomerResponse one(String customerId) {
+        Customer found = customers.findById(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return response(found, merges.of(found.getProjectId()).get(customerId));
+    }
+
+    /** Names are taken and given up one transaction at a time; after any customer's row is locked. */
+    void lockNames(String project) {
+        customers.lockKey(NAMES + project);
     }
 
     private Customer blank(String project, String userId) {
@@ -74,7 +88,8 @@ public class CustomerService {
         return customer;
     }
 
-    /** Many customers at once, all or none. One whose name is here already is skipped; a shared business number is only pointed out. */
+    /** Many customers at once, all or none. One whose name is here already is skipped, as is
+     * one that was merged into another; a shared business number is only pointed out, with who has it now. */
     public ImportResponse importRows(CustomerImportRequest request) {
         requireLocal();
         if (request == null) {
@@ -88,7 +103,17 @@ public class CustomerService {
             customers.lockKey(NAMES + project);
             Map<String, Customer> byName = new HashMap<>();
             Map<String, Customer> byNumber = new HashMap<>();
-            customers.findAllByProjectId(project).forEach(one -> known(one, byName, byNumber));
+            Map<String, String> into = merges.of(project);
+            List<Customer> here = customers.findAllByProjectId(project);
+            here.stream().filter(one -> !into.containsKey(one.getCustomerId())).forEach(one -> known(one, byName, byNumber));
+            Map<String, Customer> byId = here.stream().collect(Collectors.toMap(Customer::getCustomerId, one -> one));
+            here.stream().filter(one -> into.containsKey(one.getCustomerId())).forEach(one -> {
+                Customer kept = byId.get(into.get(one.getCustomerId()));
+                byName.put(key(one), kept);
+                if (one.getBusinessNumber() != null) {
+                    byNumber.putIfAbsent(one.getBusinessNumber(), kept);
+                }
+            });
             List<Customer> made = new ArrayList<>();
             List<Row> rows = new ArrayList<>();
             for (int at = 0; at < request.rows().size(); at++) {
@@ -137,11 +162,12 @@ public class CustomerService {
             throw Fields.bad("Send the customer.");
         }
         String userId = user.requireId();
-        return response(transaction.execute(status -> {
+        transaction.execute(status -> {
             Customer customer = customers.findForUpdate(customerId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
             if (request.expectedVersion() == null || request.expectedVersion() != customer.getVersion()) {
                 throw new BusinessException(ErrorCode.CONFLICT, "The customer changed since it was opened; reload it and try again.");
             }
+            merges.requireNotMerged(customerId);
             fill(customer, request);
             if (request.active() != null) {
                 customer.setActive(request.active());
@@ -150,7 +176,8 @@ public class CustomerService {
             customer.setUpdatedBy(userId);
             customer.setUpdatedAt(OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS));
             return customers.saveAndFlush(customer);
-        }));
+        });
+        return one(customerId);
     }
 
     /** Checks everything before the row changes, so the name check's query does not write a clashing name first. */
@@ -158,10 +185,23 @@ public class CustomerService {
         Customer checked = new Customer();
         write(checked, request.customerName(), request.businessNumber(), request.phone(), request.email());
         customers.lockKey(NAMES + customer.getProjectId());
-        customers.findByName(customer.getProjectId(), checked.getCustomerName())
-            .filter(other -> !other.getCustomerId().equals(customer.getCustomerId())).ifPresent(other -> {
-                throw new BusinessException(ErrorCode.CONFLICT, other.getCustomerName() + " is already a customer of this project.");
-            });
+        Customer other = customers.findByName(customer.getProjectId(), checked.getCustomerName())
+            .filter(one -> !one.getCustomerId().equals(customer.getCustomerId())).orElse(null);
+        if (other != null && customer.getCustomerId().equals(merges.of(customer.getProjectId()).get(other.getCustomerId()))) {
+            // A name it took over with the customer merged into it: the two change places, so that both stay known.
+            String before = customer.getCustomerName();
+            other.setCustomerName(other.getCustomerId());
+            customers.saveAndFlush(other);
+            write(customer, request.customerName(), request.businessNumber(), request.phone(), request.email());
+            customers.saveAndFlush(customer);
+            other.setCustomerName(before);
+            customers.saveAndFlush(other);
+            return;
+        }
+        if (other != null) {
+            merges.requireNotMerged(other.getCustomerId());
+            throw new BusinessException(ErrorCode.CONFLICT, other.getCustomerName() + " is already a customer of this project.");
+        }
         write(customer, request.customerName(), request.businessNumber(), request.phone(), request.email());
     }
 
@@ -191,15 +231,15 @@ public class CustomerService {
         return digits;
     }
 
-    private void requireLocal() {
+    void requireLocal() {
         if (!master.local()) {
             throw new BusinessException(ErrorCode.CONFLICT, "Customers are kept in the ERP; change them there.");
         }
     }
 
-    private static CustomerResponse response(Customer one) {
+    private static CustomerResponse response(Customer one, String mergedInto) {
         return new CustomerResponse(one.getCustomerId(), one.getProjectId(), one.getCustomerName(), BusinessNumber.formatted(one.getBusinessNumber()),
             one.getPhone(), one.getEmail(), one.isActive(), one.getVersion(), one.getCreatedBy(), one.getCreatedAt(), one.getUpdatedBy(),
-            one.getUpdatedAt());
+            one.getUpdatedAt(), mergedInto);
     }
 }

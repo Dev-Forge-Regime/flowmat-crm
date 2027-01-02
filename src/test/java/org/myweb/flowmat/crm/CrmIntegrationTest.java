@@ -151,11 +151,14 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         call("unrelated-user", get("/crm-partners").param("projectId", project), null, 403);
         call(OWNER, get("/crm-customers").param("projectId", project), null, 409);
         call(OWNER, post("/crm-customers"), Map.of("projectId", project, "customerName", "New"), 409);
+        call(OWNER, post("/crm-customers/merge"), Map.of("keptId", bakery, "keptVersion", 0, "mergedId", cafe, "mergedVersion", 0), 409);
+        call(OWNER, get("/crm-customers/" + bakery + "/merges"), null, 409);
+        call(OWNER, get("/crm-customers/" + bakery + "/holdings"), null, 409);
 
         // Only FlowMat's ids are kept: no foreign key leaves the CRM's own tables.
-        assertEquals(6, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
+        assertEquals(8, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f'", Integer.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from pg_constraint where contype = 'f' "
-            + "and confrelid::regclass::text not in ('crm_contact', 'opportunity')", Integer.class));
+            + "and confrelid::regclass::text not in ('crm_contact', 'opportunity', 'crm_customer')", Integer.class));
     }
 
     /**

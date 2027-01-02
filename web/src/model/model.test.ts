@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, dueFor, isWaiting, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff, waitOf } from './deal'
-import { addDays, agoText, isDay, weekOf, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
+import { addDays, agoText, companyName, isDay, weekOf, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -165,4 +165,8 @@ it('asks after a proposal once it and the last contact are a week old, and does 
   expect(wait(null, '2027-01-20')).toEqual({ days: null, ask: false })
   expect((['quote', 'cancelled', null, 'confirmed', 'closed'] as const).map((orderStatus) => isWaiting({ ...deal, stage: 'proposal', orderStatus }))).toEqual([true, true, true, false, false])
   expect(isWaiting(deal)).toBe(false)
+})
+
+it('knows one company by its name however that is written', () => {
+  expect(new Set(['한빛 기계', '(주)한빛기계', '㈜한빛기계', '주식회사 한빛기계'].map(companyName)).size).toBe(1)
 })

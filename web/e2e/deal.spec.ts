@@ -22,8 +22,6 @@ test('a new deal gets its items, a call and a next step', async ({ page, crm }) 
   await page.getByRole('button', { name: '저장' }).click()
   await expect(page.getByText('예측 1,000,400원')).toBeVisible()
 
-  await expect(page.getByText('품목 1줄은 넘어가지 않습니다')).toBeVisible()
-
   const log = page.getByRole('form', { name: '연락 적기' })
   await log.getByRole('radio', { name: '방문' }).check()
   await log.getByLabel('무슨 이야기를 했나').fill('도면을 보고 단가를 물음')
@@ -74,6 +72,8 @@ test('a confirmed quote offers to close the deal as won', async ({ page, crm }) 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: '수주로 닫기' }).click()
   await expect(page.getByRole('button', { name: '수주', exact: true, pressed: true })).toBeVisible()
+  // Locked for good, not only while the save runs.
+  await expect(page.getByRole('textbox', { name: '메모' })).toBeEnabled()
   await expect(page.getByLabel('고객')).toBeDisabled()
 })
 

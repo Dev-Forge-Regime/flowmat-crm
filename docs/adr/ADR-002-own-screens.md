@@ -18,7 +18,7 @@
 4. **로그인은 새로 만들지 않는다.** 화면은 `SessionSource`만 안다. 지금 구현은 브라우저에 있는 FlowMat의 refresh 쿠키로 access token을 받아 메모리에 둔다. 로그인 화면은 FlowMat의 것을 연다. 나중에 OIDC 구현으로 바꿔 끼운다.
    - refresh 쿠키는 한 번만 쓸 수 있다. 같은 출처의 FlowMat 탭과 겹치지 않게 같은 이름의 Web Lock을 쓴다.
    - 그래서 지금은 화면을 FlowMat과 같은 호스트에 띄워야 한다.
-5. **견적은 FlowMat에서 쓴다.** 기회 상세가 FlowMat의 수주 화면을 연다(`?partner=&opportunity=`). FlowMat 안에서 열 때와 달리 품목 줄은 넘어가지 않는다. 그 화면은 줄을 주소가 아니라 화면 상태로 받기 때문이다. 줄을 넘기는 길은 견적 계약을 정할 때 만든다.
+5. **견적은 FlowMat에서 쓴다.** 기회 상세가 FlowMat의 수주 화면을 연다(`?partner=&opportunity=`). 그 화면이 기회를 `/api/opportunities/{id}`로 읽어 고객과 품목 줄을 채운다(FlowMat API 2.34.0부터). 그 경로가 이 서비스로 오는, 둘을 한 출처에 둔 설치에서만 된다. 출처가 다르거나 FlowMat이 더 낡았으면 줄을 다시 적는다. 출처가 다를 때는 화면이 그렇게 알린다.
 6. **브라우저 시험은 실제 서비스에 붙인다.** 지은 화면, 실제 CRM 서비스, 버리는 Postgres를 쓰고 FlowMat만 가짜(`web/dev/fake-flowmat.mjs`)다. 1280px와 390px에서 돌고, 화면마다 axe 검사와 가로 넘침을 본다.
 
 ## 함께 고치는 일

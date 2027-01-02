@@ -165,8 +165,8 @@ class OpportunitySearchIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void theListIsFilteredSortedAndAddedUp() throws Exception {
-        run("update opportunity set expected_close_on = date '2027-01-01' + split_part(opportunity_id, '-d', 2)::int % 60 where project_id = '{p}' and "
-            + "split_part(opportunity_id, '-d', 2)::int % 4 <> 0");
+        run("update opportunity set expected_close_on = date '2027-01-01' + right(opportunity_number, 4)::int % 60 where project_id = '{p}' and "
+            + "right(opportunity_number, 4)::int % 4 <> 0");
         List<JsonNode> all = rows("/opportunities", "projectId", project);
         JsonNode whole = data("/opportunities/list", "projectId", project, "limit", "5000", "sort", "expectedCloseOn");
         assertThat(ids(whole, "items", "opportunityId")).containsExactlyInAnyOrderElementsOf(all.stream().map(one -> one.path("opportunityId").asText()).toList());

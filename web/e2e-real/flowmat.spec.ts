@@ -51,13 +51,13 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
   const dealUrl = page.url()
   const quotes = await page.context().newPage()
   await test.step('the quote is written on FlowMat\'s screen and linked back', async () => {
-    await expect(page.getByText('품목 1줄은 넘어가지 않습니다')).toBeVisible()
     await quotes.goto(await page.getByRole('link', { name: 'FlowMat에서 견적 쓰기' }).getAttribute('href') ?? '')
     const quote = quotes.getByRole('form', { name: 'New quote' })
     await expect(quote.getByRole('combobox', { name: 'Customer', exact: true })).toHaveValue(partner)
-    await quote.getByLabel('Line 1 item').selectOption(item)
-    await quote.getByLabel('Line 1 quantity').fill('2000')
-    await quote.getByLabel('Line 1 unit price').fill('1250')
+    // FlowMat reads the deal at the address the two share, and copies its lines.
+    await expect(quote.getByLabel('Line 1 item')).toHaveValue(item)
+    await expect(quote.getByLabel('Line 1 quantity')).toHaveValue('2000')
+    await expect(quote.getByLabel('Line 1 unit price')).toHaveValue('1250')
     await quote.getByRole('button', { name: 'Add quote' }).click()
     await expect(quotes.getByRole('status').filter({ hasText: 'The quote is linked to OPP-0001.' })).toBeVisible()
   })
@@ -72,6 +72,18 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.getByRole('button', { name: '수주로 닫기' }).click()
     await expect(page.getByRole('button', { name: '수주', exact: true, pressed: true })).toBeVisible()
+  })
+
+  await test.step('a line keeps the name of items deleted in FlowMat since', async () => {
+    const gone = []
+    for (const name of ['커버', '고정핀']) {
+      gone.push((await api<{ itemId: string }>('POST', '/items', { projectId: project, itemCode: `${name}-${TAG}`, itemName: name, itemType: 'finished_good', unitId: 'unit_ea' })).itemId)
+    }
+    const deal = await api<{ opportunityId: string }>('POST', '/opportunities', { projectId: project, partnerId: partner, title: '지워진 품목',
+      lines: gone.map((itemId) => ({ itemId, quantity: 1, unitPrice: 1 })) })
+    for (const itemId of gone) await api('DELETE', `/items/${itemId}`)
+    const now = await api<{ lines: { itemName: string }[] }>('GET', `/opportunities/${deal.opportunityId}`)
+    expect(now.lines.map((line) => line.itemName)).toEqual(['커버', '고정핀'])
   })
 
   await test.step('a viewer reads and is refused a change', async () => {
@@ -97,7 +109,7 @@ test('the CRM with a real FlowMat, from sign-in to a deal won, and what it does 
       flowMat.signal('SIGCONT')
     }
     await page.getByRole('button', { name: '저장' }).click()
-    await expect(page.getByRole('button', { name: '저장' })).toBeDisabled({ timeout: 15_000 })
+    await expect.poll(async () => (await api<{ note: string }>('GET', `/opportunities/${dealUrl.split('/').pop()}`)).note, { timeout: 15_000 }).toBe('끊긴 사이에 적음')
   })
 
   await test.step('signing out here signs out of FlowMat too', async () => {

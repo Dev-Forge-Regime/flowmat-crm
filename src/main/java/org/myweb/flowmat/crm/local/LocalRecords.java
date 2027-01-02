@@ -53,6 +53,11 @@ public class LocalRecords {
             public Map<String, ItemView> findAll(String projectId, Collection<String> itemIds) {
                 return Map.of();
             }
+
+            @Override
+            public Map<String, ItemView> names(String projectId, Collection<String> itemIds) {
+                return Map.of();
+            }
         };
     }
 

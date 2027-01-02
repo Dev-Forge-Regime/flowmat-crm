@@ -166,6 +166,19 @@ class HttpAdaptersTest {
         assertTrue(items.find("p1", "deleted").isEmpty());
         assertEquals(Map.of("i2", new ItemView("i2", "p1", "CAKE", "Cake", null)), items.findAll("p1", List.of("i2", "deleted")));
         assertEquals(List.of("/units?includeInactive=true", "/items?projectId=p1"), asked);
+
+        // Names of deleted ones are asked for apart, once for the request; an older FlowMat knows no such path.
+        answers.put("/items/lookup?projectId=p1&itemIds=gone%2Cold", ok("[{\"itemId\":\"old\",\"itemCode\":\"PIE\",\"itemName\":\"Pie\",\"deleted\":true}]"));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(Map.of("i1", new ItemView("i1", "p1", "BREAD", "Bread", "EA"), "old", new ItemView("old", "p1", "PIE", "Pie", null)),
+                items.names("p1", List.of("old", "i1", "gone", "old")));
+        }
+        assertEquals(3, asked.size());
+        assertEquals(Map.of("i2", new ItemView("i2", "p1", "CAKE", "Cake", null)), items.names("p1", List.of("i2")));
+        answers.put("/items/lookup?projectId=p1&itemIds=x", new Answer(404, "{\"success\":false}"));
+        assertTrue(items.names("p1", List.of("x")).isEmpty());
+        answers.put("/items/lookup?projectId=p1&itemIds=y", new Answer(500, "{\"success\":false}"));
+        assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> items.names("p1", List.of("y"))).getErrorCode());
         answers.put("/items?projectId=p2", new Answer(500, "{\"success\":false}"));
         assertEquals(ErrorCode.BAD_GATEWAY, refusal(() -> items.find("p2", "i1")).getErrorCode());
     }

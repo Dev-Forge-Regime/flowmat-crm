@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { dialOf } from '../model/format'
+import { phoneOf } from '../model/format'
 
 export function Loading({ what }: { what: string }) {
   return <p role="status" className="hint">{what} 불러오는 중…</p>
@@ -14,10 +14,15 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
   return <div role="alert" className="problem"><p>{messageOf(error)}</p>{retry && <button type="button" onClick={retry}>다시 시도</button>}</div>
 }
 
-/** A phone number to call from here, or only its text when no number can be made out. */
+/**
+ * A phone number to call from here, or only its text when no number can be made out. An extension is shown, to key in once answered, and
+ * not dialled: a pause in a `tel:` link is no part of its standard, and how long an exchange takes to answer is not known.
+ */
 export function PhoneLink({ phone, className }: { phone: string; className?: string }) {
-  const dial = dialOf(phone)
-  return dial ? <a className={className} href={`tel:${dial}`}>{phone}</a> : <span>{phone}</span>
+  const call = phoneOf(phone)
+  if (!call) return <span>{phone}</span>
+  const link = <a className={className} href={`tel:${call.dial}`}>{phone}</a>
+  return call.extension && !phone.includes('내선') ? <span className="phone">{link} <span className="hint">내선 {call.extension}</span></span> : link
 }
 
 /** A customer's name, which opens all there is of them. */
@@ -29,10 +34,10 @@ export function Problem({ text }: { text: string | null }) {
   return text ? <p role="alert" className="problem">{text}</p> : null
 }
 
-/** A modal form; Esc and "그만두기" close it, and the browser gives the focus back to what opened it. */
+/** A modal form; Esc and "그만두기" close it, and the browser gives the focus back to what opened it: closed before it is taken off the page. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const shown = dialog.current
     shown?.showModal()
     return () => shown?.close()

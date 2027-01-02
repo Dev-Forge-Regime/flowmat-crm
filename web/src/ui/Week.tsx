@@ -5,6 +5,7 @@ import type { Activity } from '../api/types'
 import { addDays, day, dueText, isDay, today, weekOf } from '../model/format'
 import { Failure, Loading, messageOf, PartnerLink } from './common'
 import { useMine } from './mine'
+import { PlanDialog, plannedText } from './PlanDialog'
 import { FinishDialog, MoveDialog, RepeatLine } from './Step'
 
 /** The steps still to do of one week, a day each, to see which days are full and to move a step to another. */
@@ -20,6 +21,7 @@ export function Week() {
   const repeat = useRepeatStep(projectId)
   const nameOf = useNameOf(projectId)
   const [open, setOpen] = useState<{ step: Activity; what: 'move' | 'finish' } | null>(null)
+  const [planning, setPlanning] = useState<string | null>(null)
   const [dragged, setDragged] = useState<Activity | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -94,11 +96,14 @@ export function Week() {
           onDrop={(event) => { event.preventDefault(); drop(one) }}>
           <h2 id={`day-${one}`}>{day(one, one)} <span>{[one === now && '오늘', ones.length > 0 && `${ones.length}건`].filter(Boolean).join(' · ')}</span></h2>
           {ones.length ? cards(ones) : <p className="hint">할 일이 없습니다.</p>}
+          {one >= now && <button type="button" className="quiet add" aria-label={`${day(one, one)}에 할 일 더하기`} onClick={() => setPlanning(one)}>할 일 더하기</button>}
         </section>
       })}</div>
       {late.length > 0 && <section aria-labelledby="week-late" className="loose"><h2 id="week-late">날짜가 지난 일</h2>{cards(late)}</section>}
       {undated.length > 0 && <section aria-labelledby="week-undated" className="loose"><h2 id="week-undated">날짜를 정하지 않은 일</h2>{cards(undated)}</section>}
     </>}
+    {planning && <PlanDialog projectId={projectId} on={planning} onClose={() => setPlanning(null)}
+      onDone={(made) => { setPlanning(null); setNotice(plannedText(made)); setLanded(made.activityId) }} />}
     {open?.what === 'move' && <MoveDialog projectId={projectId} activity={open.step} days={days} onClose={() => setOpen(null)} onDone={(on) => moved(open.step, on)} />}
     {open?.what === 'finish' && <FinishDialog projectId={projectId} activity={open.step} onClose={() => setOpen(null)}
       onDone={() => { setOpen(null); setNotice(`${open.step.nextStep}: 끝냈습니다.`); setLanded(open.step.activityId) }} />}

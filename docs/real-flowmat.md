@@ -44,3 +44,9 @@ Access tokens last six seconds in these runs, so every journey also renews them.
 Not tried: other browsers than Chromium.
 
 Since then: a contact, an activity, a deal or a customer sent again after the connection broke is made once. The screens send a `requestId` with each (V6), and `interrupted.spec.ts` breaks the connection.
+
+## Second run: 2027-01-02, FlowMat `dev` at `0a3b0a63`
+
+Points 3 and 4 above are in FlowMat (API 2.34.0), and this run uses both: the quote opened from a deal has its customer and lines, and a
+line keeps the code and name of an item that was deleted. 6 of 6 passed. The return after sign-in (point 2) is in FlowMat too, but this run does
+not check it.

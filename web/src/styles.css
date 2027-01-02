@@ -84,6 +84,15 @@ legend { padding: 0; font-size: .875rem; color: var(--soft); margin-bottom: 4px;
 .sums thead th { font-size: .875rem; font-weight: 400; color: var(--soft); }
 .sums .now { background: var(--accent-soft); }
 
+.deals { width: 100%; border-collapse: collapse; background: var(--surface); font-variant-numeric: tabular-nums; }
+.deals :is(th, td) { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.deals thead th { font-size: .875rem; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.deals tbody th { font-weight: 400; } .deals tbody th a { font-weight: 600; }
+.deals .money { text-align: right; white-space: nowrap; }
+.deals .pick { width: 44px; padding-right: 0; } .pick input { width: 20px; min-height: 24px; accent-color: var(--accent); }
+.deals tr[data-picked='true'] { background: var(--accent-soft); }
+.picked { position: sticky; top: 0; z-index: 1; }
+
 .tabs { display: none; }
 .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .column { background: var(--sunken); border-radius: 8px; padding: 12px; min-height: 240px; border: 2px solid transparent; }
@@ -127,6 +136,15 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .column { min-height: 0; }
   .page section.column[data-shown='false'] { display: none; }
   .split { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  /* Each deal is a block: its box beside its title, and the rest under it, each named. */
+  .deals, .deals tbody { display: block; }
+  .deals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .deals tr { display: grid; grid-template-columns: 36px minmax(0, 1fr); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .deals tbody :is(th, td) { padding: 1px 0; border: 0; grid-column: 2; } .deals tbody .pick { grid-column: 1; width: auto; }
+  .deals td:not(.pick) { display: flex; gap: 12px; justify-content: space-between; }
+  .deals td:not(.pick)::before { content: attr(data-name); color: var(--soft); font-size: .875rem; }
 }
 @media (max-width: 560px) {
   /* Each month is a block with its sums under it, each named, as the columns do not fit. */

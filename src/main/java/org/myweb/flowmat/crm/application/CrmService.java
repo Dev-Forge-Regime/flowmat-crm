@@ -14,10 +14,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.myweb.flowmat.crm.flowmat.ItemView;
 import org.myweb.flowmat.crm.flowmat.ItemQuery;
+import org.myweb.flowmat.crm.api.dto.request.BulkChangeRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmActivityRequest;
 import org.myweb.flowmat.crm.api.dto.request.CrmContactRequest;
 import org.myweb.flowmat.crm.api.dto.request.OpportunityLineRequest;
@@ -72,6 +74,7 @@ public class CrmService {
     public static final Set<String> LOST_CATEGORIES = Set.of("price", "delivery", "spec", "competitor", "customer", "other");
     private static final String KEY = "opportunity|";
     private static final int MAX_LINES = 200;
+    private static final int MAX_BULK = 200;
     private static final int SCALE = 4;
     private static final int MAX_INTEGER_DIGITS = 10;
 
@@ -396,12 +399,68 @@ public class CrmService {
         return opportunity(saved);
     }
 
+    /**
+     * Gives many deals to another owner, or moves their expected close: all of them, or none when one changed since it was read. Each is
+     * kept in its own history. Says how many it changed; those that were so already stay as they are.
+     */
+    public int changeMany(BulkChangeRequest request) {
+        if (request == null) {
+            throw Fields.bad("Send the change.");
+        }
+        String project = Fields.required(request.projectId(), "projectId");
+        access.requireProjectWriteAccess(project);
+        List<BulkChangeRequest.Deal> sent = request.deals() == null ? List.of() : request.deals();
+        if (sent.isEmpty() || sent.size() > MAX_BULK) {
+            throw Fields.bad("Choose 1 to " + MAX_BULK + " opportunities.");
+        }
+        Map<String, Long> versions = new LinkedHashMap<>();
+        for (BulkChangeRequest.Deal one : sent) {
+            if (one == null || one.expectedVersion() == null || versions.put(Fields.required(one.opportunityId(), "opportunityId"), one.expectedVersion()) != null) {
+                throw Fields.bad("Send each opportunity once, with the version it was read at.");
+            }
+        }
+        Consumer<Opportunity> change = switch (request.change() == null ? "" : request.change()) {
+            case "owner" -> {
+                String owner = member(project, Fields.required(request.ownerId(), "ownerId"));
+                yield one -> one.setOwnerId(owner);
+            }
+            case "closeOn" -> one -> one.setExpectedCloseOn(request.expectedCloseOn());
+            default -> throw Fields.bad("change is owner or closeOn.");
+        };
+        String userId = user.requireId();
+        return transaction.execute(status -> {
+            List<Opportunity> found = opportunities.findAllForUpdate(versions.keySet());
+            if (found.size() < versions.size() || found.stream().anyMatch(one -> !one.getProjectId().equals(project))) {
+                throw Fields.bad("Choose opportunities of this project.");
+            }
+            String late = found.stream().filter(one -> one.getVersion() != versions.get(one.getOpportunityId())).map(Opportunity::getOpportunityNumber)
+                .sorted(DocumentNumbers.ORDER).collect(Collectors.joining(", "));
+            if (!late.isEmpty()) {
+                throw conflict("Nothing was changed, as these changed since the list was read: " + late);
+            }
+            int changed = 0;
+            for (Opportunity one : found) {
+                Map<String, String> before = tracked(one);
+                change.accept(one);
+                if (!before.equals(tracked(one))) {
+                    touch(one, userId, before);
+                    changed++;
+                }
+            }
+            return changed;
+        });
+    }
+
     /** Who the deal goes to: a member of the project, or whom it has when the request names no one or the same, even if they have left. */
     private String owner(String project, OpportunityRequest request, String now) {
         String wanted = Fields.text(request.ownerId(), "ownerId", 50);
         if (wanted == null || wanted.equals(now)) {
             return now;
         }
+        return member(project, wanted);
+    }
+
+    private String member(String project, String wanted) {
         if (access.members(project).stream().noneMatch(one -> one.userId().equals(wanted))) {
             throw Fields.bad("Choose a member of this project as the owner.");
         }
@@ -664,7 +723,7 @@ public class CrmService {
             lastActivities(one.getProjectId(), List.of(one.getOpportunityId())));
     }
 
-    private Map<String, LocalDate> lastActivities(String project, List<String> opportunityIds) {
+    Map<String, LocalDate> lastActivities(String project, List<String> opportunityIds) {
         return opportunityIds.isEmpty() ? Map.of() : activities.lastActivities(project, opportunityIds).stream()
             .collect(Collectors.toMap(CrmActivityRepository.LastActivity::getOpportunityId, CrmActivityRepository.LastActivity::getLastOn));
     }

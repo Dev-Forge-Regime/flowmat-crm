@@ -1,6 +1,8 @@
 package org.myweb.flowmat.crm.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.myweb.flowmat.crm.domain.entity.Opportunity;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +19,11 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, String
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Opportunity o where o.opportunityId = :id")
     Optional<Opportunity> findForUpdate(@Param("id") String opportunityId);
+
+    /** Locked in the order of their ids, so that two such changes wait for each other rather than deadlock. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Opportunity o where o.opportunityId in :ids order by o.opportunityId")
+    List<Opportunity> findAllForUpdate(@Param("ids") Collection<String> opportunityIds);
 
     /** Holds a lock on a key until the transaction ends; a project's opportunity numbers are handed out one at a time. */
     @Query(value = "select 1 from pg_advisory_xact_lock(hashtext(:key))", nativeQuery = true)

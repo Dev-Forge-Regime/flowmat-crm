@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
-import { addDays, day, due, dueText, groupBy, today, won } from './format'
+import { addDays, closeRange, day, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -119,4 +119,11 @@ it('checks a business number as the service does', () => {
   expect(businessNumberProblem('123-45-67890')).toContain('맞지 않습니다')
   expect(businessNumberProblem('12345')).toContain('열 자리')
   expect([sameNumber('123-45-67891', '1234567891'), sameNumber(null, null), sameNumber('', '')]).toEqual([true, false, false])
+})
+
+it('gives the days of a month, over a year end too', () => {
+  expect(closeRange('late', '2027-01-01')).toEqual({ closeTo: '2026-12-31' })
+  expect(closeRange('this', '2028-02-10')).toEqual({ closeFrom: '2028-02-01', closeTo: '2028-02-29' })
+  expect(closeRange('next', '2026-12-31')).toEqual({ closeFrom: '2027-01-01', closeTo: '2027-01-31' })
+  expect(closeRange('none')).toEqual({ undated: 'true' })
 })

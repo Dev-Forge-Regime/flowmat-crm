@@ -107,6 +107,24 @@ export function attention(deal: Deal, step: Activity | undefined, now = today())
   return step ? null : 'unplanned'
 }
 
+/** How many days without an answer or a contact bring a proposal up (docs/benchmark.md, the next five, 3). */
+export const ANSWER_DAYS = 7
+
+/** Whether the customer has a proposal and has not said yes to its quote; a confirmed quote is an answer. */
+export function isWaiting(deal: Deal): boolean {
+  return deal.stage === 'proposal' && deal.orderStatus !== 'confirmed' && deal.orderStatus !== 'closed'
+}
+
+/**
+ * How long a proposal waits: `days` since it was made, null when nothing kept says when; and whether to ask again, which is so once it
+ * and the last contact are both some days old. So a contact written down puts that off by as many days.
+ */
+export function waitOf(deal: Deal, now = today()): { days: number | null; ask: boolean } {
+  const since = deal.stageSince && today(new Date(deal.stageSince))
+  const last = [since, deal.lastActivityOn].filter((one) => one !== null).sort().at(-1)
+  return { days: since === null ? null : Math.max(0, daysBetween(since, now)), ask: !last || daysBetween(last, now) >= ANSWER_DAYS }
+}
+
 /** A line as typed; numbers stay text so a half-typed value is kept. */
 export interface LineForm {
   itemId: string

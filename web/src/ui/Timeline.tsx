@@ -41,7 +41,7 @@ export function Past({ activity, deal }: { activity: Activity; deal?: { to: stri
 }
 
 /** Writes down a contact for one deal; or, given the customer's deals to choose from, for one of them or none. */
-export function LogForm({ projectId, partnerId, opportunityId = null, deals }: { projectId: string; partnerId: string; opportunityId?: string | null; deals?: DealRow[] }) {
+export function LogForm({ projectId, partnerId, opportunityId = null, deals, onDone, onCancel }: { projectId: string; partnerId: string; opportunityId?: string | null; deals?: DealRow[]; onDone?: (happenedOn: string) => void; onCancel?: () => void }) {
   const contacts = (useContacts(projectId).data ?? []).filter((one) => one.partnerId === partnerId && one.active)
   const add = useAddActivity(projectId)
   const empty = { kind: 'call' as Kind, happenedOn: today(), contactId: '', opportunityId, summary: '', nextStep: '', nextStepOn: '' }
@@ -56,7 +56,7 @@ export function LogForm({ projectId, partnerId, opportunityId = null, deals }: {
     setProblem(null)
     add.mutate({ partnerId, opportunityId: form.opportunityId, contactId: form.contactId || null, kind: form.kind,
       happenedOn: form.happenedOn, summary: form.summary.trim(), nextStep: form.nextStep.trim() || null, nextStepOn: form.nextStepOn || null },
-    { onSuccess: () => setForm({ ...empty, kind: form.kind, contactId: form.contactId, opportunityId: form.opportunityId }) })
+    { onSuccess: () => onDone ? onDone(form.happenedOn) : setForm({ ...empty, kind: form.kind, contactId: form.contactId, opportunityId: form.opportunityId }) })
   }}>
     {/* Emptied once the save is finished, so nothing is typed into it until then. */}
     <fieldset disabled={add.isPending}>
@@ -79,7 +79,7 @@ export function LogForm({ projectId, partnerId, opportunityId = null, deals }: {
       <label>언제까지<input type="date" value={form.nextStepOn} onChange={(event) => set({ nextStepOn: event.target.value })} /></label>
     </div>
     <Problem text={problem ?? (add.isError ? messageOf(add.error) : null)} />
-    <p className="row end"><button type="submit" className="primary" disabled={add.isPending}>적기</button></p>
+    <p className="row end">{onCancel && <button type="button" onClick={onCancel}>그만두기</button>}<button type="submit" className="primary" disabled={add.isPending}>적기</button></p>
     </fieldset>
   </form>
 }

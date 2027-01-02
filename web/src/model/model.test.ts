@@ -4,13 +4,13 @@ import { withQuery } from '../api/http'
 import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
-import { attention, changeText, dealInput, dueFor, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
+import { attention, changeText, dealInput, dueFor, isWaiting, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff, waitOf } from './deal'
 import { addDays, agoText, isDay, weekOf, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
   expectedAmount: 1000, probability: 40, weightedAmount: 400, expectedCloseOn: null, ownerId: 'u', lostReason: null, note: null,
-  orderNumber: null, orderStatus: null, lostCategory: null, lines: [], lastActivityOn: null, createdAt: '2027-01-01T03:00:00Z', version: 3,
+  orderNumber: null, orderStatus: null, lostCategory: null, lines: [], lastActivityOn: null, stageSince: null, createdAt: '2027-01-01T03:00:00Z', version: 3,
 }
 const line = { lineNo: 1, itemId: 'i1', itemCode: 'A', itemName: 'a', unitCode: 'EA', quantity: 2, unitPrice: 500, lineValue: 1000 }
 
@@ -150,4 +150,19 @@ it('cuts days into weeks from Monday, across a year too', () => {
   for (const one of week) expect(weekOf(one)).toEqual(week)
   expect(weekOf('2027-01-04')[0]).toBe('2027-01-04')
   expect(['2027-02-28', '2027-02-30', '2027-13-01', 'soon', ''].map(isDay)).toEqual([true, false, false, false, false])
+})
+
+it('asks after a proposal once it and the last contact are a week old, and does not guess when it was made', () => {
+  const now = '2027-01-20'
+  const wait = (since: string | null, lastActivityOn: string | null) => waitOf({ ...deal, stage: 'proposal', stageSince: since && new Date(`${since}T12:00:00`).toISOString(), lastActivityOn }, now)
+  expect(wait('2027-01-13', null)).toEqual({ days: 7, ask: true })
+  expect(wait('2027-01-14', null)).toEqual({ days: 6, ask: false })
+  // Talked before it was made, and since: the later of the two counts, and the days since it was made stay.
+  expect(wait('2027-01-10', '2027-01-02')).toEqual({ days: 10, ask: true })
+  expect(wait('2027-01-02', '2027-01-14')).toEqual({ days: 18, ask: false })
+  expect(wait('2027-01-02', '2027-01-13')).toEqual({ days: 18, ask: true })
+  expect(wait(null, null)).toEqual({ days: null, ask: true })
+  expect(wait(null, '2027-01-20')).toEqual({ days: null, ask: false })
+  expect((['quote', 'cancelled', null, 'confirmed', 'closed'] as const).map((orderStatus) => isWaiting({ ...deal, stage: 'proposal', orderStatus }))).toEqual([true, true, true, false, false])
+  expect(isWaiting(deal)).toBe(false)
 })

@@ -32,6 +32,7 @@ public class FakeFlowMat {
     private final Map<String, Map<String, String>> members = new ConcurrentHashMap<>();
     private final Map<String, PartnerView> partnerRows = new ConcurrentHashMap<>();
     private final Map<String, ItemView> itemRows = new ConcurrentHashMap<>();
+    private final Map<String, ItemView> deletedItems = new ConcurrentHashMap<>();
     private final Map<String, SalesOrderView> orders = new ConcurrentHashMap<>();
 
     public void project(String projectId, String ownerId) {
@@ -52,7 +53,7 @@ public class FakeFlowMat {
 
     /** FlowMat no longer lists the item. */
     public void deleteItem(String itemId) {
-        itemRows.remove(itemId);
+        deletedItems.put(itemId, itemRows.remove(itemId));
     }
 
     public void order(String projectId, String salesOrderId, String number, String status, String partnerId) {
@@ -139,6 +140,14 @@ public class FakeFlowMat {
         public Map<String, ItemView> findAll(String projectId, Collection<String> itemIds) {
             Map<String, ItemView> found = new HashMap<>();
             itemIds.forEach(id -> find(projectId, id).ifPresent(one -> found.put(id, one)));
+            return found;
+        }
+
+        @Override
+        public Map<String, ItemView> names(String projectId, Collection<String> itemIds) {
+            Map<String, ItemView> found = findAll(projectId, itemIds);
+            itemIds.stream().map(deletedItems::get).filter(one -> one != null && one.projectId().equals(projectId))
+                .forEach(one -> found.put(one.itemId(), new ItemView(one.itemId(), projectId, one.itemCode(), one.itemName(), null)));
             return found;
         }
     };

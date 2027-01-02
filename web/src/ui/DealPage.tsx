@@ -49,7 +49,8 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
       {(deal.orderStatus === 'confirmed' || deal.orderStatus === 'closed') && isOpen(deal.stage) && <> — 확정된 견적입니다.{' '}
         <button type="button" disabled={dirty || change.isPending} onClick={() => move('won')}>수주로 닫기</button></>}</p>
       : erp && isOpen(deal.stage) && <p><a href={quote}>FlowMat에서 견적 쓰기</a>
-        {deal.lines.length > 0 && <span className="hint"> 품목 {deal.lines.length}줄은 넘어가지 않습니다. 견적에서 다시 적으세요.</span>}</p>}
+        {/* FlowMat copies the customer and the lines from the deal, which it reads at its own address: so only where the two share one. */}
+        {FLOWMAT_URL && deal.lines.length > 0 && <span className="hint"> 품목 {deal.lines.length}줄은 넘어가지 않습니다. 견적에서 다시 적으세요.</span>}</p>}
     <div className="split">
       <Timeline projectId={projectId} deal={deal} />
       <section aria-labelledby="deal-info"><h2 id="deal-info">기회 정보</h2>
@@ -123,7 +124,7 @@ function DealForm({ projectId, deal, moving, dirty, onDirty }: { projectId: stri
       {form.lines.map((line, at) => <div key={at} role="group" aria-label={`품목 ${at + 1}`} className="line">
         <label>품목<select value={line.itemId} onChange={(event) => setLine(at, { itemId: event.target.value })}>
           <option value="">품목 고르기</option>
-          {gone.map((one) => <option key={one.itemId} value={one.itemId}>지워진 품목</option>)}
+          {gone.map((one) => <option key={one.itemId} value={one.itemId}>{[one.itemCode, one.itemName].filter(Boolean).join(' ')} (지워진 품목)</option>)}
           {choosable.map((one) => <option key={one.itemId} value={one.itemId}>{one.itemCode} {one.itemName}</option>)}
         </select></label>
         <label>수량<input inputMode="decimal" value={line.quantity} onChange={(event) => setLine(at, { quantity: event.target.value })} /></label>

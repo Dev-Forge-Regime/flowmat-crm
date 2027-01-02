@@ -218,11 +218,16 @@ class CrmIntegrationTest extends IntegrationTestSupport {
         assertEquals(1, listed.size());
         assertEquals(bread, listed.get(0).path("lines").get(0).path("itemId").asText());
 
-        // An item deleted in FlowMat leaves its line with the id only (docs/adr/ADR-001 decision 3).
+        // An item deleted in FlowMat leaves its line with the code and name it had (docs/adr/ADR-001 decision 3), and goes on no new one.
         flowMat.deleteItem(cake);
         JsonNode gone = call(OWNER, get(oppPath), null, 200).path("lines").get(1);
         assertEquals(cake, gone.path("itemId").asText());
-        assertTrue(gone.path("itemCode").isNull());
+        assertEquals("CRM-L-CAKE-" + tag, gone.path("itemCode").asText());
+        assertEquals(("crm-l-cake-" + tag).toLowerCase(), gone.path("itemName").asText());
+        assertTrue(gone.path("unitCode").isNull());
+        Map<String, Object> again = opportunity(project, bakery, "Weekly bread", "qualified", null, 1L);
+        again.put("lines", List.of(line(cake, "1", "1")));
+        call(OWNER, put(oppPath), again, 400);
 
         for (List<?> wrong : List.of(List.of(line(bread, "0", "1")), List.of(line(bread, "1", "-1")), List.of(line(bread, "1.00001", "1")),
             List.of(line(bread, "12345678901", "1")), java.util.Collections.nCopies(201, line(bread, "1", "1")),

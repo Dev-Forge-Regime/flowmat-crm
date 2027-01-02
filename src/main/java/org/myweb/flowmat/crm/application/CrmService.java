@@ -728,13 +728,13 @@ public class CrmService {
             .collect(Collectors.toMap(CrmActivityRepository.LastActivity::getOpportunityId, CrmActivityRepository.LastActivity::getLastOn));
     }
 
-    /** Each opportunity's lines, by opportunity id, with the items as they are now; a deleted item's line has its id only. */
+    /** Each opportunity's lines, by opportunity id, with the items as they are now; a deleted item's has the code and name it had, when FlowMat says. */
     private Map<String, List<OpportunityLineResponse>> lineResponses(String project, Collection<String> opportunityIds) {
         if (opportunityIds.isEmpty()) {
             return Map.of();
         }
         List<OpportunityLine> found = lines.findAllByOpportunityIdInOrderByLineNo(opportunityIds);
-        Map<String, ItemView> itemsNow = items.findAll(project, found.stream().map(OpportunityLine::getItemId).distinct().toList());
+        Map<String, ItemView> itemsNow = items.names(project, found.stream().map(OpportunityLine::getItemId).distinct().toList());
         return found.stream().collect(Collectors.groupingBy(OpportunityLine::getOpportunityId, Collectors.mapping(line -> {
             ItemView item = itemsNow.get(line.getItemId());
             return new OpportunityLineResponse(line.getLineNo(), line.getItemId(), item == null ? null : item.itemCode(),

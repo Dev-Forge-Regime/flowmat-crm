@@ -95,7 +95,7 @@
 | V190(2026-12-26): `/opportunities/search`, `/opportunities/totals`, `open`(FlowMat ADR-103) | `OpportunitySearchService`, `crm.global.paging`, V2의 `idx_opportunity_page` |
 
 - **품목은 `ItemQuery`로 묻는다.** HTTP 구현은 `GET /items?projectId=`와 `GET /units`를 한 요청에 한 번만 부른다. 줄이 없는 기회만 있으면 부르지 않는다.
-- **품목의 알려진 차이 둘(받아들인 것).** FlowMat은 줄을 저장하는 동안 품목 행을 잡지만 HTTP로는 잡지 못한다. 그 사이 품목이 지워지면 지워진 품목을 가리키는 줄이 남을 수 있다. 또 FlowMat의 공개 API는 지워진 품목을 주지 않으므로, 그런 줄의 코드·이름·단위는 비고 `itemId`만 남는다(FlowMat 안에서는 이름까지 보인다).
+- **품목의 알려진 차이 둘(받아들인 것).** FlowMat은 줄을 저장하는 동안 품목 행을 잡지만 HTTP로는 잡지 못한다. 그 사이 품목이 지워지면 지워진 품목을 가리키는 줄이 남을 수 있다. 지워진 품목의 코드와 이름은 `GET /items/lookup`으로 묻는다(FlowMat API 2.34.0부터). 단위는 거기에 없어 비고, 더 낡은 FlowMat에서는 `itemId`만 남는다.
 - **거래처 목록은 끈 거래처까지 받는다**(`includeInactive=true`). 리허설은 이것을 빼먹어, 끈 거래처의 기회에 이름이 비었다.
 - **FlowMat API의 주소는 `/api`까지다.** FlowMat은 `/api` 아래에서 돈다(`server.servlet.context-path`). 리허설의 `.env.example`에는 이것이 빠져 있어, 그대로 쓰면 모든 물음이 404였다.
 - **이전 도구는 기회의 줄을 기회와 함께 바꾼다.** FlowMat은 줄을 고칠 때마다 지우고 새 id로 다시 쓴다. 그래서 `copy`는 원본에 있는 기회의 줄 가운데 원본에 없는 것을 대상에서 지우고 나서 쓴다. 대상에만 있는 기회와 그 줄은 지우지 않는다.

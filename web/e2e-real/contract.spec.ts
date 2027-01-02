@@ -40,5 +40,5 @@ test('FlowMat answers as the adapters and the made-up FlowMat say it does', asyn
   const spare = await made('/items', { projectId, itemCode: 'BR-2', itemName: '커버', itemType: 'finished_good', unitId: 'unit_ea' })
   const other = await made('/opportunities', { projectId, partnerId: partner.partnerId, title: 'Other', lines: [{ itemId: spare.itemId, quantity: 1, unitPrice: 1 }] })
   await call('DELETE', `/items/${spare.itemId}`)
-  expect((await call<{ lines: object[] }>('GET', `/opportunities/${other.opportunityId}`)).lines[0]).toMatchObject({ itemId: spare.itemId, itemCode: null })
+  expect((await call<{ lines: object[] }>('GET', `/opportunities/${other.opportunityId}`)).lines[0]).toMatchObject({ itemId: spare.itemId, itemCode: 'BR-2' })
 })

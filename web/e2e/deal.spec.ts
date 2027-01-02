@@ -93,3 +93,44 @@ test('what is typed is kept when someone else changes the deal, and is not saved
   await expect(page.getByRole('textbox', { name: '메모' })).toHaveValue('남이 적은 것')
   await expect(page.getByLabel('제목')).toHaveValue('다른 사람이 고친 기회')
 })
+
+test('nothing can be typed that a save still finishing would throw away', async ({ page, crm }) => {
+  const deal = await crm.deal('느린 저장')
+  await crm.open(`deals/${deal.opportunityId}`)
+  const close = page.getByLabel('예상 마감')
+  const summary = page.getByLabel('무슨 이야기를 했나')
+  await expect(close).toBeEnabled()
+  // The save is answered, and the lists read again after it wait until they are let go.
+  let held = Promise.resolve()
+  await page.route('**/changes', async (route) => { await held; await route.continue() })
+  const wait = () => {
+    let letGo = () => {}
+    held = new Promise<void>((done) => { letGo = done })
+    return letGo
+  }
+  let go = wait()
+  await close.fill(dayFrom(10))
+  await page.getByRole('button', { name: '저장' }).click()
+  await expect(close).toBeDisabled()
+  await expect(page.getByRole('textbox', { name: '메모' })).toBeDisabled()
+  go()
+  await expect(close).toBeEnabled()
+  await close.fill(dayFrom(20))
+  await page.getByRole('button', { name: '저장' }).click()
+  await expect(page.getByText('예상 마감을 1번 미뤘습니다.')).toBeVisible()
+
+  go = wait()
+  await summary.fill('첫 통화')
+  await page.getByRole('button', { name: '적기' }).click()
+  await expect(summary).toBeDisabled()
+  go()
+  await expect(summary).toBeEnabled()
+  await expect(summary).toHaveValue('')
+
+  // While the stage moves the form waits too, or its own move would look like another person's change.
+  go = wait()
+  await page.getByRole('group', { name: '단계' }).getByRole('button', { name: '제안' }).click()
+  await expect(close).toBeDisabled()
+  go()
+  await expect(close).toBeEnabled()
+})

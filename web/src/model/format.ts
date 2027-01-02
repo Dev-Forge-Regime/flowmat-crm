@@ -60,21 +60,34 @@ export function dueText(date: string | null, now = today()): string {
   return days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 뒤`
 }
 
+// A whole Korean number, by its area, mobile, internet or 15xx kind, and after a hyphen the one to five digits that are left: an extension.
+const WITH_EXTENSION = /^((?:(?:\+82-?0?|0)(?:2|[3-6]\d|70|80|50\d|1[016-9])-?\d{3,4}-?\d{4}|(?:\+82-?)?1[568]\d\d-?\d{4}))-(\d{1,5})$/
+const MARKED_EXTENSION = /^[\s,]*(?:내선(?:\s*번호)?|ext(?:ension)?|#)[\s.:]*(\d{1,6})(?![\d-])/i
+
 /**
- * The first phone number in a text, as a `tel:` link dials it; null when there is none of 7 digits or more. A letter, slash or comma ends
- * a number, and so does a space or bracket once it is whole: what follows is an extension or another number.
+ * The first phone number in a text, as a `tel:` link dials it, and its extension when one is written; null when there is no number of 7
+ * digits or more. A letter, slash or comma ends a number, and so does a space or bracket once it is whole. An extension is what is marked
+ * as one (내선, ext, #), or a last group after a whole Korean number; anything less sure is dialled as it is written.
  */
-export function dialOf(text: string | null): string | null {
-  for (const [run] of (text ?? '').replace(/(\+\d+\s*)\(0\)/g, '$1').matchAll(/[+(]?\d[\d\s().-]*(?:\+[\d\s().-]+)*/g)) {
+export function phoneOf(text: string | null): { dial: string; extension: string | null } | null {
+  const plain = (text ?? '').replace(/(\+\d+\s*)\(0\)/g, '$1')
+  for (const found of plain.matchAll(/[+(]?\d[\d\s().-]*(?:\+[\d\s().-]+)*/g)) {
     let dialled = ''
-    for (const [part] of run.matchAll(/[\s(]*[^\s(]+/g)) {
+    let written = ''
+    let last = true
+    for (const [part] of found[0].matchAll(/[\s(]*[^\s(]+/g)) {
       const digits = part.replace(/[^\d+]/g, '')
-      // A Korean number with its area code has nine digits at least; a foreign one with its country's code may have more to come.
-      const whole = dialled.startsWith('+') && !dialled.startsWith('+82') ? 12 : 9
-      if (dialled && (dialled.length >= whole || digits.startsWith('+') || (dialled.length >= 7 && digits.length >= 7))) break
+      if (!digits) continue
+      // A Korean number with its area code has nine digits at least, and eight after +82; another country's may have more to come.
+      const whole = dialled.startsWith('+82') ? 11 : dialled.startsWith('+') ? 12 : 9
+      if (dialled && (dialled.length >= whole || digits.startsWith('+') || (dialled.length >= 7 && digits.length >= 7))) { last = false; break }
       dialled += digits
+      written += `-${part}`
     }
-    if (dialled.replace('+', '').length >= 7) return dialled
+    if (dialled.replace('+', '').length < 7) continue
+    const split = WITH_EXTENSION.exec(written.replace(/[^\d+]+/g, '-').replace(/^-|-$/g, ''))
+    const marked = last ? MARKED_EXTENSION.exec(plain.slice(found.index + found[0].length)) : null
+    return { dial: split ? split[1].replaceAll('-', '') : dialled, extension: marked?.[1] ?? split?.[2] ?? null }
   }
   return null
 }

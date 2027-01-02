@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { dealInput } from '../model/deal'
 import { ApiError, call, withQuery } from './http'
 import type {
-  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, Settings, StageTotals,
+  Activity, ActivityInput, BulkChange, Contact, ContactField, ContactInput, ContactMerge, Customer, CustomerInput, Deal, DealChange, DealInput, DealRow, DealRows, FollowUp, Forecast, Found, ImportResult, Item, LostReasonTotals, Member, Partner, Project, RepeatEvery, Settings, StageTotals,
 } from './types'
 
 const CLOSED_PAGE = '20'
@@ -228,6 +228,12 @@ export function useFinishStep(projectId: string) {
 export function useMoveStep(projectId: string) {
   return useCrmMutation(projectId, ({ activityId, nextStepOn }: { activityId: string; nextStepOn: string | null }) =>
     call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/reschedule`, { nextStepOn }))
+}
+
+/** Makes a next step come again, or ends that with null. */
+export function useRepeatStep(projectId: string) {
+  return useCrmMutation(projectId, ({ activityId, repeatEvery }: { activityId: string; repeatEvery: RepeatEvery | null }) =>
+    call<Activity>('POST', `/crm-activities/${encodeURIComponent(activityId)}/repeat`, { repeatEvery }))
 }
 
 /** Adds a contact, or changes `of` from the version it was read at. */

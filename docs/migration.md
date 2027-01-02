@@ -15,7 +15,7 @@
 
 id 값은 그대로 옮긴다. FlowMat의 프로젝트·거래처·품목·수주·사용자 id가 바뀌지 않으므로 옮긴 뒤에도 FlowMat API로 그대로 찾힌다. 쓰는 순서는 `crm_contact` → `opportunity` → `opportunity_line` → `crm_activity`이고, 비울 때는 거꾸로다.
 
-`crm_customer`(단독 모드, V3) and `opportunity_change`(history, V4) are not copied: FlowMat has no such tables. `rollback` empties the history with its deals, and copying back to FlowMat leaves it behind. `create_request` (V6) is not copied either: it only guards requests sent again. Nor is `crm_contact_merge` (V7): after copying back, a merged contact is an ordinary switched-off one in FlowMat, and which it went into is known only here. So does `opportunity.lost_category` (V5); the reason in words is copied. Run this service with `CRM_MASTER=erp` on migrated data.
+`crm_customer`(단독 모드, V3) and `opportunity_change`(history, V4) are not copied: FlowMat has no such tables. `rollback` empties the history with its deals, and copying back to FlowMat leaves it behind. `create_request` (V6) is not copied either: it only guards requests sent again. Nor is `crm_contact_merge` (V7): after copying back, a merged contact is an ordinary switched-off one in FlowMat, and which it went into is known only here. The `repeat_*` columns of `crm_activity` (V8) stay behind too: in FlowMat a repeating step is an ordinary one that does not come again. So does `opportunity.lost_category` (V5); the reason in words is copied. Run this service with `CRM_MASTER=erp` on migrated data.
 
 ## 2. 준비
 

@@ -114,9 +114,9 @@ class MigrationRehearsalTest {
     @Test
     void theTargetSchemaIsFlowMatsLessItsForeignKeyToProject() throws SQLException {
         for (String table : TABLES) {
-            // Less what this service has added since (V5): one column, with its check.
-            assertEquals(columns(FLOWMAT, table), columns(CRM, table).stream().filter(one -> !one.startsWith("lost_category ")).toList(), table);
-            assertEquals(checks(FLOWMAT, table), checks(CRM, table).stream().filter(one -> !one.contains("lost_category")).toList(), table);
+            // Less what this service has added since (V5, V8): four columns, with their checks.
+            assertEquals(columns(FLOWMAT, table), columns(CRM, table).stream().filter(one -> !one.startsWith("lost_category ") && !one.startsWith("repeat_")).toList(), table);
+            assertEquals(checks(FLOWMAT, table), checks(CRM, table).stream().filter(one -> !one.contains("lost_category") && !one.contains("repeat_")).toList(), table);
             assertEquals(indexes(FLOWMAT, table), indexes(CRM, table), table);
         }
         assertEquals(List.of("crm_activity -> crm_contact", "crm_activity -> opportunity", "crm_activity -> project",

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAddActivity, useContacts, useDealActivities, useDealChanges, useNameOf } from '../api/queries'
-import type { Activity, Deal, DealRow, Kind } from '../api/types'
+import type { Activity, Deal, DealRow, Kind, RepeatEvery } from '../api/types'
 import { changeText, KIND_NAMES, KINDS, pastOf, timesPutOff } from '../model/deal'
 import { day, groupBy, month, today } from '../model/format'
 import { Failure, Loading, messageOf, Problem } from './common'
-import { Step } from './Step'
+import { RepeatSelect, Step } from './Step'
 
 /** What to do next on a deal, and what happened, by month with the newest first. */
 export function Timeline({ projectId, deal }: { projectId: string; deal: Deal }) {
@@ -44,7 +44,7 @@ export function Past({ activity, deal }: { activity: Activity; deal?: { to: stri
 export function LogForm({ projectId, partnerId, opportunityId = null, deals, onDone, onCancel }: { projectId: string; partnerId: string; opportunityId?: string | null; deals?: DealRow[]; onDone?: (happenedOn: string) => void; onCancel?: () => void }) {
   const contacts = (useContacts(projectId).data ?? []).filter((one) => one.partnerId === partnerId && one.active)
   const add = useAddActivity(projectId)
-  const empty = { kind: 'call' as Kind, happenedOn: today(), contactId: '', opportunityId, summary: '', nextStep: '', nextStepOn: '' }
+  const empty = { kind: 'call' as Kind, happenedOn: today(), contactId: '', opportunityId, summary: '', nextStep: '', nextStepOn: '', repeatEvery: '' as RepeatEvery | '' }
   const [form, setForm] = useState(empty)
   const [problem, setProblem] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
@@ -53,9 +53,11 @@ export function LogForm({ projectId, partnerId, opportunityId = null, deals, onD
     if (!form.summary.trim()) return setProblem('무슨 이야기를 했는지 적으세요.')
     if (!form.happenedOn) return setProblem('연락한 날짜를 고르세요.')
     if (form.nextStepOn && !form.nextStep.trim()) return setProblem('날짜만 있습니다. 다음 할 일을 적거나 날짜를 지우세요.')
+    if (form.nextStep.trim() && form.repeatEvery && !form.nextStepOn) return setProblem('되풀이하려면 언제까지인지 날짜를 고르세요.')
     setProblem(null)
     add.mutate({ partnerId, opportunityId: form.opportunityId, contactId: form.contactId || null, kind: form.kind,
-      happenedOn: form.happenedOn, summary: form.summary.trim(), nextStep: form.nextStep.trim() || null, nextStepOn: form.nextStepOn || null },
+      happenedOn: form.happenedOn, summary: form.summary.trim(), nextStep: form.nextStep.trim() || null, nextStepOn: form.nextStepOn || null,
+      repeatEvery: form.nextStep.trim() && form.repeatEvery || null },
     { onSuccess: () => onDone ? onDone(form.happenedOn) : setForm({ ...empty, kind: form.kind, contactId: form.contactId, opportunityId: form.opportunityId }) })
   }}>
     {/* Emptied once the save is finished, so nothing is typed into it until then. */}
@@ -77,6 +79,7 @@ export function LogForm({ projectId, partnerId, opportunityId = null, deals, onD
     <div className="fields">
       <label>다음 할 일<input maxLength={200} value={form.nextStep} placeholder="예: 견적 보내기" onChange={(event) => set({ nextStep: event.target.value })} /></label>
       <label>언제까지<input type="date" value={form.nextStepOn} onChange={(event) => set({ nextStepOn: event.target.value })} /></label>
+      {form.nextStep.trim() && <RepeatSelect value={form.repeatEvery} onChange={(repeatEvery) => set({ repeatEvery })} />}
     </div>
     <Problem text={problem ?? (add.isError ? messageOf(add.error) : null)} />
     <p className="row end">{onCancel && <button type="button" onClick={onCancel}>그만두기</button>}<button type="submit" className="primary" disabled={add.isPending}>적기</button></p>

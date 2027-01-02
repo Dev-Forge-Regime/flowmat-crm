@@ -1,0 +1,66 @@
+import { dayFrom, expect, signIn, sound, test } from './support'
+
+const named = (date: string) => new RegExp(`${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`)
+
+test('a call comes again each week until that is ended', async ({ page, crm }) => {
+  await crm.open(`partners/${crm.partner('hanbit')}`)
+  const form = page.getByRole('form', { name: '연락 적기' })
+  await form.getByLabel('무슨 이야기를 했나').fill('달마다 통화하기로 함')
+  await expect(form.getByLabel('되풀이')).toHaveCount(0)
+  await form.getByLabel('다음 할 일').fill('안부 전화')
+  await form.getByLabel('되풀이').selectOption('매주')
+  await form.getByRole('button', { name: '적기' }).click()
+  await expect(form.getByRole('alert')).toContainText('날짜를 고르세요')
+  await form.getByLabel('언제까지').fill(dayFrom(0))
+  await sound(page)
+  await form.getByRole('button', { name: '적기' }).click()
+  await expect(page.getByText('매주 되풀이')).toBeVisible()
+
+  // Put off, only this one moves; finished, one comes on the day it would have.
+  await page.getByRole('button', { name: '안부 전화 미루기' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('이번 것만 옮깁니다.')).toBeVisible()
+  await dialog.getByRole('button', { name: '내일' }).click()
+  await expect(page.getByText(/· 내일$/)).toBeVisible()
+  await page.getByRole('button', { name: '안부 전화 끝냄' }).click()
+  await expect(dialog.getByText('매주 되풀이합니다.')).toContainText(named(dayFrom(7)))
+  await sound(page)
+  await dialog.getByRole('button', { name: '끝내기' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '안부 전화 끝냄' })).toHaveCount(1)
+  await expect(page.getByText(/· 7일 뒤$/)).toBeVisible()
+  await expect(page.getByText('안부 전화 끝냄', { exact: true })).toBeVisible()
+
+  // In the week plan on its day, and ended there with one press; the step stays and has the keyboard.
+  await crm.open(`today/week?from=${dayFrom(7)}`)
+  const on = page.getByRole('region', { name: named(dayFrom(7)) })
+  await expect(on.getByText('매주 되풀이')).toBeVisible()
+  await sound(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await sound(page)
+  await on.getByRole('button', { name: '안부 전화 되풀이 그만' }).press('Enter')
+  await expect(page.getByRole('status')).toContainText('이번 것은 남습니다')
+  await expect(on.getByText('매주 되풀이')).toHaveCount(0)
+  await expect(on.getByRole('button', { name: '안부 전화 옮기기' })).toBeFocused()
+
+  // Begun again from the day it has, and ended from today's steps.
+  await crm.open('today')
+  await page.getByRole('button', { name: '안부 전화 미루기' }).click()
+  await sound(page)
+  await dialog.getByRole('button', { name: '3달마다' }).click()
+  await expect(page.getByText('3달마다 되풀이')).toBeVisible()
+  await page.getByRole('button', { name: '안부 전화 되풀이 그만' }).press('Enter')
+  await expect(page.getByRole('button', { name: '안부 전화 끝냄' })).toBeFocused()
+  await page.getByRole('button', { name: '안부 전화 끝냄' }).press('Enter')
+  await dialog.getByRole('button', { name: '끝내기' }).click()
+  await expect(page.getByText('남은 할 일이 없습니다.')).toBeVisible()
+})
+
+test('a reader cannot end it', async ({ page, crm }) => {
+  await crm.send('post', '/crm-activities', { partnerId: crm.partner('hanbit'), kind: 'call', happenedOn: dayFrom(0), summary: '통화', nextStep: '방문', nextStepOn: dayFrom(1), repeatEvery: 'month' })
+  await signIn(page, 'viewer')
+  await crm.open('today')
+  await page.getByRole('button', { name: '방문 되풀이 그만' }).click()
+  await expect(page.getByRole('alert')).toContainText('고칠 권한이 없습니다')
+  await expect(page.getByText('매달 되풀이')).toBeVisible()
+})

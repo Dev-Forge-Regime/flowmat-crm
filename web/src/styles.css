@@ -166,3 +166,5 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 }
 
 dialog .panel { border: 0; padding: 0; }
+
+.repeat button { min-height: 32px; font-size: .875rem; }

@@ -1,10 +1,12 @@
-import type { Activity, Deal, DealChange, DealInput, DealLine, DealRow, Kind, LineInput, LostCategory, Stage, StageTotals } from '../api/types'
+import type { Activity, Deal, DealChange, DealInput, DealLine, DealRow, Kind, LineInput, LostCategory, RepeatEvery, Stage, StageTotals } from '../api/types'
 import { day, daysBetween, number, today, won } from './format'
 
 export const STAGES: Stage[] = ['lead', 'qualified', 'proposal', 'won', 'lost']
 export const STAGE_NAMES: Record<Stage, string> = { lead: '발굴', qualified: '검토', proposal: '제안', won: '수주', lost: '실주' }
 export const KINDS: Kind[] = ['call', 'visit', 'meeting', 'email', 'note']
 export const KIND_NAMES: Record<Kind, string> = { call: '전화', visit: '방문', meeting: '만남', email: '메일', note: '메모' }
+export const REPEATS: [RepeatEvery, string][] = [['week', '매주'], ['two_weeks', '2주마다'], ['month', '매달'], ['three_months', '3달마다']]
+export const repeatName = (every: RepeatEvery) => REPEATS.find(([one]) => one === every)?.[1] ?? every
 export const LOST_NAMES: Record<LostCategory, string> = { price: '가격', delivery: '납기', spec: '사양', competitor: '경쟁사', customer: '고객 사정', other: '기타' }
 export const ORDER_NAMES = { quote: '견적', confirmed: '확정', closed: '종료', cancelled: '취소' }
 

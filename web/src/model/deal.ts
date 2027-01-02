@@ -53,6 +53,11 @@ export function nextSteps(followUps: Activity[]): Map<string, Activity> {
   return first
 }
 
+/** How many next steps of this user are for today or earlier. */
+export function dueFor(steps: Activity[], userId: string, now = today()): number {
+  return steps.filter((one) => one.ownerId === userId && one.nextStepOn !== null && one.nextStepOn <= now).length
+}
+
 const CHANGED = { stage: '단계', amount: '예상 금액', closeOn: '예상 마감', owner: '맡은 사람' }
 
 /** "예상 금액: 1,000원 → 1,500원" */

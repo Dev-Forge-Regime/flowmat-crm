@@ -132,7 +132,8 @@ export function useDealActivities(projectId: string, opportunityId: string) {
 
 export function useFollowUps(projectId: string) {
   return useQuery({
-    queryKey: ['crm', projectId, 'follow-ups'], queryFn: () => call<Activity[]>('GET', withQuery('/crm-follow-ups', { projectId })),
+    // The header counts them on every screen. Only while the screen is looked at: see useDueCount.
+    refetchInterval: 5 * 60_000, queryKey: ['crm', projectId, 'follow-ups'], queryFn: () => call<Activity[]>('GET', withQuery('/crm-follow-ups', { projectId })),
   })
 }
 

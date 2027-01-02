@@ -1,0 +1,13 @@
+name: Commit Attribution
+
+on:
+  pull_request:
+  push:
+    branches: [ main, dev ]
+
+permissions:
+  contents: read
+
+jobs:
+  attribution:
+    uses: Dev-Forge-Regime/.github/.github/workflows/commit-attribution.yml@main

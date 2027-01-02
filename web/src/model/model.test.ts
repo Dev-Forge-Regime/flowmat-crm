@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, dueFor, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
-import { addDays, agoText, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
+import { addDays, agoText, isDay, weekOf, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -143,4 +143,11 @@ it('makes a phone link dial the first number and nothing after it', () => {
     ['1588-1234 010-1111-2222', '15881234'], ['010-1111-2222 +82 2-333-4444', '01011112222'], ['대표 02-333-4444', '023334444'],
     ['내선 12', null], ['123-456', null], ['', null], [null, null]]
   for (const [text, number] of dialled) expect(dialOf(text), String(text)).toBe(number)
+})
+
+it('cuts days into weeks from Monday, across a year too', () => {
+  const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
+  for (const one of week) expect(weekOf(one)).toEqual(week)
+  expect(weekOf('2027-01-04')[0]).toBe('2027-01-04')
+  expect(['2027-02-28', '2027-02-30', '2027-13-01', 'soon', ''].map(isDay)).toEqual([true, false, false, false, false])
 })

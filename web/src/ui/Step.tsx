@@ -34,14 +34,16 @@ interface StepDialog {
   onClose: () => void
 }
 
-function MoveDialog({ projectId, activity, onClose }: StepDialog) {
+/** @param days the days to choose from with one press, where a week is on the screen; else some days from now */
+export function MoveDialog({ projectId, activity, days, onClose, onDone = onClose }: StepDialog & { days?: string[]; onDone?: (on: string | null) => void }) {
   const move = useMoveStep(projectId)
   const [date, setDate] = useState(activity.nextStepOn ?? '')
-  const to = (nextStepOn: string | null) => move.mutate({ activityId: activity.activityId, nextStepOn }, { onSuccess: onClose })
-  return <Dialog title="할 일 미루기" onClose={onClose}>
+  const to = (nextStepOn: string | null) => move.mutate({ activityId: activity.activityId, nextStepOn }, { onSuccess: () => onDone(nextStepOn) })
+  return <Dialog title={days ? '할 일 옮기기' : '할 일 미루기'} onClose={onClose}>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); to(date || null) }}>
       <p>{activity.nextStep}</p>
-      <p className="row">{([['내일', 1], ['3일 뒤', 3], ['1주 뒤', 7]] as const).map(([name, days]) =>
+      <p className="row">{days ? days.map((one) => <button key={one} type="button" disabled={move.isPending || one === activity.nextStepOn} onClick={() => to(one)}>{day(one, one)}</button>)
+        : ([['내일', 1], ['3일 뒤', 3], ['1주 뒤', 7]] as const).map(([name, days]) =>
         <button key={name} type="button" disabled={move.isPending} onClick={() => to(addDays(today(), days))}>{name}</button>)}</p>
       <label>다른 날짜<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
       <Problem text={move.isError ? messageOf(move.error) : null} />
@@ -52,7 +54,7 @@ function MoveDialog({ projectId, activity, onClose }: StepDialog) {
 }
 
 /** Left empty it only finishes the step; what is written is logged as a contact, with the next step if there is one. */
-function FinishDialog({ projectId, activity, onClose }: StepDialog) {
+export function FinishDialog({ projectId, activity, onClose, onDone = onClose }: StepDialog & { onDone?: () => void }) {
   const finish = useFinishStep(projectId)
   const [form, setForm] = useState({ kind: 'call' as Kind, summary: '', nextStep: '', nextStepOn: '' })
   const [problem, setProblem] = useState<string | null>(null)
@@ -66,7 +68,7 @@ function FinishDialog({ projectId, activity, onClose }: StepDialog) {
       setProblem(null)
       finish.mutate({ activityId: activity.activityId, followUp: !summary && !nextStep ? null : {
         kind: summary ? form.kind : 'note', happenedOn: today(), summary: summary || `${activity.nextStep} 끝냄`, contactId: activity.contactId,
-        nextStep: nextStep || null, nextStepOn: form.nextStepOn || null } }, { onSuccess: onClose })
+        nextStep: nextStep || null, nextStepOn: form.nextStepOn || null } }, { onSuccess: onDone })
     }}>
       <p>{activity.nextStep}</p>
       <label>어떻게 됐나 (비워도 됩니다)<textarea autoFocus rows={2} maxLength={500} value={form.summary} onChange={(event) => set({ summary: event.target.value })} /></label>

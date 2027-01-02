@@ -16,7 +16,7 @@ export function Today() {
   const hidden = all.length - rows.length
   const count = (which: Due) => rows.filter((one) => due(one.nextStepOn) === which).length
   return <main id="main" className="page narrow">
-    <h1>오늘 할 일</h1>
+    <div className="title"><h1>오늘 할 일</h1><Link className="button" to="week">한 주로 보기</Link></div>
     <p className="summary">{day(today())}{steps.isSuccess && <> · 오늘 <b>{count('today')}건</b> · 지난 일 <b>{count('late')}건</b></>}</p>
     <div className="row"><label className="check"><input type="checkbox" checked={mine.on} onChange={(event) => mine.set(event.target.checked)} />내 할 일만</label>
       {hidden > 0 && <span className="hint">다른 사람의 할 일 {hidden}건은 숨겼습니다.</span>}</div>

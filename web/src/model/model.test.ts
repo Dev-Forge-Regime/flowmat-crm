@@ -5,7 +5,7 @@ import { signInUrl } from '../api/session'
 import type { Activity, Deal, DealChange } from '../api/types'
 import { businessNumberProblem, sameNumber } from './businessNumber'
 import { attention, changeText, dealInput, dueFor, lostText, nextSteps, openTotals, parseLines, parsePercent, parseWon, pastOf, quietDays, timesPutOff } from './deal'
-import { addDays, closeRange, day, due, dueText, groupBy, today, won } from './format'
+import { addDays, agoText, closeRange, day, dialOf, due, dueText, groupBy, today, won } from './format'
 
 const deal: Deal = {
   opportunityId: 'o1', projectId: 'p1', opportunityNumber: 'OPP-0001', partnerId: 'c1', partnerName: '한빛', title: '브래킷', stage: 'lead',
@@ -86,6 +86,7 @@ it('says why a deal needs a look', () => {
 
 it('says dates and amounts in Korean', () => {
   const now = '2027-01-10'
+  expect(['2027-01-10', '2027-01-09', '2026-12-29', '2027-01-12'].map((one) => agoText(one, now))).toEqual(['오늘', '어제', '12일 전', day('2027-01-12', now)])
   expect(['2027-01-07', '2027-01-10', '2027-01-11', '2027-03-01', null].map((one) => dueText(one, now))).toEqual(['3일 지남', '오늘', '내일', '50일 뒤', '날짜 없음'])
   expect(['2027-01-07', '2027-01-10', '2027-01-11', null].map((one) => due(one, now))).toEqual(['late', 'today', 'later', 'undated'])
   expect([day('2027-01-05', now), day('2026-12-31', now)]).toEqual(['1월 5일 (화)', '2026년 12월 31일 (목)'])
@@ -131,4 +132,15 @@ it('gives the days of a month, over a year end too', () => {
 it('counts the steps of one person that are due', () => {
   const step = (ownerId: string, nextStepOn: string | null) => ({ ownerId, nextStepOn }) as Activity
   expect(dueFor([step('kim', '2027-01-04'), step('kim', '2027-01-05'), step('kim', '2027-01-06'), step('kim', null), step('lee', '2027-01-01')], 'kim', '2027-01-05')).toBe(2)
+})
+
+it('makes a phone link dial the first number and nothing after it', () => {
+  const dialled: [string | null, string | null][] = [
+    ['010-1234-5678', '01012345678'], ['010 1234 0678', '01012340678'], ['(02) 123-4567', '021234567'], ['1588-1234', '15881234'], ['123-4567', '1234567'],
+    ['+82 10-1234-5678', '+821012345678'], ['+82 (0)10-1234-5678', '+821012345678'], ['+86 138 1234 0678', '+8613812340678'], ['0505 123 4567', '05051234567'],
+    ['031-123-4567 내선 12', '0311234567'], ['031-123-4567 (12)', '0311234567'], ['031-123-4567(12)', '0311234567'], ['02-123-4567~8', '021234567'],
+    ['010-1111-2222 / 02-333-4444', '01011112222'], ['010-1111-2222,02-333-4444', '01011112222'], ['010-1111-2222 02-333-4444', '01011112222'],
+    ['1588-1234 010-1111-2222', '15881234'], ['010-1111-2222 +82 2-333-4444', '01011112222'], ['대표 02-333-4444', '023334444'],
+    ['내선 12', null], ['123-456', null], ['', null], [null, null]]
+  for (const [text, number] of dialled) expect(dialOf(text), String(text)).toBe(number)
 })

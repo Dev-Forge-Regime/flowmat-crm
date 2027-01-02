@@ -7,6 +7,7 @@ import { session } from './api/session'
 import { Board } from './ui/Board'
 import { Failure, Loading } from './ui/common'
 import { Contacts } from './ui/Contacts'
+import { CustomerPage } from './ui/CustomerPage'
 import { Customers } from './ui/Customers'
 import { DealList } from './ui/DealList'
 import { DealPage } from './ui/DealPage'
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
       { path: 'forecast', element: <ForecastPage /> },
       { path: 'contacts', element: <Contacts /> },
       { path: 'customers', element: <Customers /> },
+      { path: 'partners/:partnerId', element: <CustomerPage /> },
       { path: 'today', element: <Today /> },
       { path: 'search', element: <SearchPage /> },
     ] },

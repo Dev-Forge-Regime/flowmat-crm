@@ -28,12 +28,12 @@ FlowMat의 사용자·프로젝트·거래처·품목·수주는 FlowMat에 있�
 | POST | `/crm-contacts/import`, `/crm-customers/import`(단독 모드만) (`rows`, `dryRun`) |
 | POST | `/crm-contacts/merge` (`keptId`, `mergedId`, `choices`): 되돌리지 못한다 |
 | GET | `/crm-contacts/{contactId}/merges` |
-| GET·POST | `/crm-activities` (`projectId`, `partnerId`, `opportunityId`) |
+| GET·POST | `/crm-activities` (`projectId`, `partnerId`, `opportunityId`, 나눠 읽을 때 `limit`, `page`) |
 | POST | `/crm-activities/{activityId}/done` (`followUp`), `/crm-activities/{activityId}/reschedule` |
 | GET | `/crm-follow-ups` (`projectId`) |
 | GET·POST | `/opportunities` (`projectId`, `stage`, `open`) |
 | GET | `/opportunities/search` (`projectId`, `stage`, `q`, `ownerId`, `limit`, `cursor`) |
-| GET | `/opportunities/list` (`projectId`, `stage`, `q`, `ownerId`, `closeFrom`, `closeTo`, `undated`, `sort`, `limit`, `page`) |
+| GET | `/opportunities/list` (`projectId`, `stage`, `q`, `ownerId`, `partnerId`, `closeFrom`, `closeTo`, `undated`, `sort`, `limit`, `page`) |
 | POST | `/opportunities/bulk` (`deals`, `change`, `ownerId`·`expectedCloseOn`): 모두 고치거나 하나도 고치지 않는다 |
 | GET | `/opportunities/forecast` (`projectId`, `ownerId`, `zone`) |
 | GET | `/opportunities/lost-reasons` (`projectId`, `ownerId`) |

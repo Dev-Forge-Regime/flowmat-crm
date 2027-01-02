@@ -5,7 +5,7 @@ import { FLOWMAT_URL } from '../api/session'
 import type { Deal, Stage } from '../api/types'
 import { EMPTY_LINE, isOpen, lineForms, lostText, ORDER_NAMES, parseLines, parsePercent, parseWon, STAGE_NAMES, STAGES } from '../model/deal'
 import { number, won } from '../model/format'
-import { Failure, Loading, messageOf, Problem } from './common'
+import { Failure, Loading, messageOf, PartnerLink, Problem } from './common'
 import { LostDialog, type Lost } from './LostDialog'
 import { Timeline } from './Timeline'
 
@@ -36,7 +36,7 @@ function DealView({ projectId, deal }: { projectId: string; deal: Deal }) {
   const quote = `${FLOWMAT_URL}/projects/${encodeURIComponent(projectId)}/sales?${new URLSearchParams({ partner: deal.partnerId, opportunity: deal.opportunityId })}`
   return <>
     <h1>{deal.title}</h1>
-    <p className="summary">{deal.opportunityNumber} · {deal.partnerName ?? '이름을 알 수 없는 고객'}
+    <p className="summary">{deal.opportunityNumber} · <PartnerLink projectId={projectId} partnerId={deal.partnerId} name={deal.partnerName} />
       {deal.expectedAmount !== null && <> · <b>{won(deal.expectedAmount)}</b></>}
       {deal.weightedAmount !== null && <> · 예측 {won(deal.weightedAmount)}</>}</p>
     <div role="group" aria-label="단계" className="stages">{STAGES.map((stage) => <button key={stage} type="button" aria-pressed={stage === deal.stage}

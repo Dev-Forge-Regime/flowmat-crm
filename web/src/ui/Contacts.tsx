@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useContacts, usePartners, useSaveContact } from '../api/queries'
-import type { Contact } from '../api/types'
+import type { Contact, Partner } from '../api/types'
 import { CONTACT_COLUMNS } from '../model/csv'
 import { groupBy } from '../model/format'
-import { Dialog, Failure, Loading, messageOf, Problem } from './common'
+import { Dialog, Failure, Loading, messageOf, PartnerLink, PhoneLink, Problem } from './common'
 import { MergeDialog, MergesDialog } from './MergeContacts'
 import { ImportDialog } from './ImportDialog'
 
@@ -27,7 +27,8 @@ export function Contacts() {
   const whole = (contacts.data ?? []).filter((one) => !one.mergedInto)
   const others = (of: Contact) => whole.filter((one) => one.partnerId === of.partnerId && one.contactId !== of.contactId)
   const into = (of: Contact) => whole.find((one) => one.contactId === of.mergedInto)?.contactName
-  const groups = groupBy(found, (one) => one.partnerName ?? '이름을 알 수 없는 거래처').sort(([a], [b]) => a.localeCompare(b, 'ko'))
+  const groups = groupBy(found, (one) => one.partnerId).map(([id, ones]) => [id, ones[0].partnerName ?? '이름을 알 수 없는 거래처', ones] as const)
+    .sort(([, a], [, b]) => a.localeCompare(b, 'ko'))
   return <main id="main" className="page narrow">
     <div className="title"><h1>담당자</h1><div className="row"><button type="button" onClick={() => setImporting(true)}>CSV로 가져오기</button>
       <button type="button" className="primary" onClick={() => setEditing('new')}>담당자 더하기</button></div></div>
@@ -36,9 +37,9 @@ export function Contacts() {
     <label className="check"><input type="checkbox" checked={off} onChange={(event) => setOff(event.target.checked)} />끈 담당자도</label></div>
     {contacts.isPending ? <Loading what="담당자" /> : contacts.isError ? <Failure error={contacts.error} retry={() => contacts.refetch()} />
       : found.length === 0 ? <p>{needle ? '찾는 담당자가 없습니다.' : '아직 담당자가 없습니다. 거래처에서 연락하는 사람을 더하세요.'}</p>
-        : groups.map(([name, ones]) => <section key={name} aria-label={name}><h2>{name}</h2><ul className="plain steps">{ones.map((one) =>
+        : groups.map(([id, name, ones]) => <section key={id} aria-label={name}><h2><PartnerLink projectId={projectId} partnerId={id} name={name} /></h2><ul className="plain steps">{ones.map((one) =>
           <li key={one.contactId}><div><b>{one.contactName}</b>{one.jobTitle && ` ${one.jobTitle}`}{one.mergedInto ? <span className="hint"> · {into(one) ?? '다른 담당자'}에 합침</span> : !one.active && <span className="hint"> · 꺼짐</span>}
-            <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
+            <p className="row">{one.phone && <PhoneLink phone={one.phone} />}
               {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p>
             {one.note && <p className="hint">{one.note}</p>}</div>
           {!one.mergedInto && <div className="row end">
@@ -52,10 +53,11 @@ export function Contacts() {
   </main>
 }
 
-function ContactForm({ projectId, of, onClose }: { projectId: string; of: Contact | null; onClose: () => void }) {
+/** @param at where a new contact works, when that is known */
+export function ContactForm({ projectId, of, at, onClose }: { projectId: string; of: Contact | null; at?: Partner; onClose: () => void }) {
   const partners = usePartners(projectId)
   const save = useSaveContact(projectId)
-  const [form, setForm] = useState({ partnerId: of?.partnerId ?? '', contactName: of?.contactName ?? '', jobTitle: of?.jobTitle ?? '',
+  const [form, setForm] = useState({ partnerId: of?.partnerId ?? at?.partnerId ?? '', contactName: of?.contactName ?? '', jobTitle: of?.jobTitle ?? '',
     phone: of?.phone ?? '', email: of?.email ?? '', note: of?.note ?? '', active: of?.active ?? true })
   const [problem, setProblem] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
@@ -69,12 +71,12 @@ function ContactForm({ projectId, of, onClose }: { projectId: string; of: Contac
       save.mutate({ of, input: { ...form, contactName: form.contactName.trim(), jobTitle: text(form.jobTitle), phone: text(form.phone),
         email: text(form.email), note: text(form.note) } }, { onSuccess: onClose })
     }}>
-      {of ? <p>{of.partnerName}</p> : <label>거래처<select autoFocus value={form.partnerId} onChange={(event) => set({ partnerId: event.target.value })}>
+      {of || at ? <p>{(of ?? at)?.partnerName}</p> : <label>거래처<select autoFocus value={form.partnerId} onChange={(event) => set({ partnerId: event.target.value })}>
         <option value="">거래처 고르기</option>
         {(partners.data ?? []).filter((one) => one.active).map((one) => <option key={one.partnerId} value={one.partnerId}>{one.partnerName}</option>)}
       </select></label>}
       <div className="fields">
-        <label>이름<input value={form.contactName} maxLength={50} onChange={(event) => set({ contactName: event.target.value })} /></label>
+        <label>이름<input autoFocus={!!at} value={form.contactName} maxLength={50} onChange={(event) => set({ contactName: event.target.value })} /></label>
         <label>직함<input value={form.jobTitle} maxLength={50} onChange={(event) => set({ jobTitle: event.target.value })} /></label>
       </div>
       <div className="fields">

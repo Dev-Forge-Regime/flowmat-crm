@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { useCustomers, useSaveCustomer, useSettings } from '../api/queries'
 import type { Customer } from '../api/types'
 import { businessNumberProblem, sameNumber } from '../model/businessNumber'
 import { CUSTOMER_COLUMNS } from '../model/csv'
-import { Dialog, Failure, Loading, messageOf, Problem } from './common'
+import { Dialog, Failure, Loading, messageOf, PartnerLink, PhoneLink, Problem } from './common'
 import { ImportDialog } from './ImportDialog'
 
 /** The customers kept here without an ERP; with one they are the ERP's, and there is no such screen. */
@@ -17,10 +17,8 @@ export function Customers() {
 
 function List({ projectId }: { projectId: string }) {
   const customers = useCustomers(projectId)
-  // The search links here with a name, and says when it is a switched-off one.
-  const [asked] = useSearchParams()
-  const [text, setText] = useState(asked.get('q') ?? '')
-  const [off, setOff] = useState(asked.has('off'))
+  const [text, setText] = useState('')
+  const [off, setOff] = useState(false)
   const [editing, setEditing] = useState<Customer | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const needle = text.trim().toLowerCase()
@@ -35,9 +33,9 @@ function List({ projectId }: { projectId: string }) {
     <label className="check"><input type="checkbox" checked={off} onChange={(event) => setOff(event.target.checked)} />끈 고객도</label></div>
     {customers.isPending ? <Loading what="고객" /> : customers.isError ? <Failure error={customers.error} retry={() => customers.refetch()} />
       : found.length === 0 ? <p>{needle ? '찾는 고객이 없습니다.' : '아직 고객이 없습니다. 고객을 더하면 기회를 만들 수 있습니다.'}</p>
-        : <ul className="plain steps">{found.map((one) => <li key={one.customerId}><div><b>{one.customerName}</b>{!one.active && <span className="hint"> · 꺼짐</span>}
+        : <ul className="plain steps">{found.map((one) => <li key={one.customerId}><div><b><PartnerLink projectId={projectId} partnerId={one.customerId} name={one.customerName} /></b>{!one.active && <span className="hint"> · 꺼짐</span>}
           {one.businessNumber && <p className="hint">사업자번호 {one.businessNumber}</p>}
-          <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
+          <p className="row">{one.phone && <PhoneLink phone={one.phone} />}
             {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p></div>
         <button type="button" aria-label={`${one.customerName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul>}
     {importing && <ImportDialog projectId={projectId} kind="crm-customers" title="고객 가져오기" columns={CUSTOMER_COLUMNS} onClose={() => setImporting(false)} />}
@@ -45,7 +43,7 @@ function List({ projectId }: { projectId: string }) {
   </main>
 }
 
-function CustomerForm({ projectId, of, known, onClose }: { projectId: string; of: Customer | null; known: Customer[]; onClose: () => void }) {
+export function CustomerForm({ projectId, of, known, onClose }: { projectId: string; of: Customer | null; known: Customer[]; onClose: () => void }) {
   const save = useSaveCustomer(projectId)
   const [form, setForm] = useState({ customerName: of?.customerName ?? '', businessNumber: of?.businessNumber ?? '', phone: of?.phone ?? '',
     email: of?.email ?? '', active: of?.active ?? true })

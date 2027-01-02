@@ -4,7 +4,7 @@ import { useContacts, useCustomers, useFollowUps, useNameOf, usePartnerActivitie
 import type { Activity, Contact, DealRow, Partner } from '../api/types'
 import { openWith, STAGE_NAMES } from '../model/deal'
 import { agoText, day, due, groupBy, month, won } from '../model/format'
-import { Failure, Loading } from './common'
+import { Failure, Loading, PhoneLink } from './common'
 import { ContactForm } from './Contacts'
 import { CustomerForm } from './Customers'
 import { NewDeal } from './NewDeal'
@@ -12,8 +12,6 @@ import { Step } from './Step'
 import { LogForm, Past } from './Timeline'
 
 const CLOSED = 5
-
-const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`
 
 /** All there is of one customer, for the moment before a call or a visit. An ERP's partner is only read; its contacts and deals are ours. */
 export function CustomerPage() {
@@ -44,7 +42,7 @@ function View({ projectId, partnerId, partner }: { projectId: string; partnerId:
       {' · '}진행 중 <b>{sums.open.length}건</b>{sums.amount > 0 && <> · <b>{won(sums.amount)}</b></>}
       {sums.unknown > 0 && sums.amount > 0 && <span className="hint"> ({sums.unknown}건은 금액 없음)</span>}</p>}
     {own && (own.phone || own.email || own.businessNumber) && <p className="row">
-      {own.phone && <a className="button" href={telOf(own.phone)}>{own.phone}</a>}
+      {own.phone && <PhoneLink className="button" phone={own.phone} />}
       {own.email && <a href={`mailto:${own.email}`}>{own.email}</a>}
       {own.businessNumber && <span className="hint">사업자번호 {own.businessNumber}</span>}</p>}
     {customers.isError && <Failure error={customers.error} retry={() => customers.refetch()} />}
@@ -76,7 +74,7 @@ function People({ projectId, partnerId, partner }: { projectId: string; partnerI
         : <ul className="plain steps">{here.map((one) => <li key={one.contactId}><div><b>{one.contactName}</b>{one.jobTitle && ` ${one.jobTitle}`}
           {one.email && <p><a href={`mailto:${one.email}`}>{one.email}</a></p>}
           {one.note && <p className="hint">{one.note}</p>}</div>
-        <div className="step-actions">{one.phone && <a className="button" href={telOf(one.phone)}>{one.phone}</a>}
+        <div className="step-actions">{one.phone && <PhoneLink className="button" phone={one.phone} />}
           <button type="button" className="quiet" aria-label={`${one.contactName} 고치기`} onClick={() => setEditing(one)}>고치기</button></div></li>)}</ul>}
     {editing && <ContactForm projectId={projectId} of={editing === 'new' ? null : editing} at={partner} onClose={() => setEditing(null)} />}
   </section>

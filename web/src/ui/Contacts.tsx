@@ -4,7 +4,7 @@ import { useContacts, usePartners, useSaveContact } from '../api/queries'
 import type { Contact, Partner } from '../api/types'
 import { CONTACT_COLUMNS } from '../model/csv'
 import { groupBy } from '../model/format'
-import { Dialog, Failure, Loading, messageOf, PartnerLink, Problem } from './common'
+import { Dialog, Failure, Loading, messageOf, PartnerLink, PhoneLink, Problem } from './common'
 import { MergeDialog, MergesDialog } from './MergeContacts'
 import { ImportDialog } from './ImportDialog'
 
@@ -39,7 +39,7 @@ export function Contacts() {
       : found.length === 0 ? <p>{needle ? '찾는 담당자가 없습니다.' : '아직 담당자가 없습니다. 거래처에서 연락하는 사람을 더하세요.'}</p>
         : groups.map(([id, name, ones]) => <section key={id} aria-label={name}><h2><PartnerLink projectId={projectId} partnerId={id} name={name} /></h2><ul className="plain steps">{ones.map((one) =>
           <li key={one.contactId}><div><b>{one.contactName}</b>{one.jobTitle && ` ${one.jobTitle}`}{one.mergedInto ? <span className="hint"> · {into(one) ?? '다른 담당자'}에 합침</span> : !one.active && <span className="hint"> · 꺼짐</span>}
-            <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
+            <p className="row">{one.phone && <PhoneLink phone={one.phone} />}
               {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p>
             {one.note && <p className="hint">{one.note}</p>}</div>
           {!one.mergedInto && <div className="row end">

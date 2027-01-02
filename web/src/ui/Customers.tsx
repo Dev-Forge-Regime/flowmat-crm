@@ -4,7 +4,7 @@ import { useCustomers, useSaveCustomer, useSettings } from '../api/queries'
 import type { Customer } from '../api/types'
 import { businessNumberProblem, sameNumber } from '../model/businessNumber'
 import { CUSTOMER_COLUMNS } from '../model/csv'
-import { Dialog, Failure, Loading, messageOf, PartnerLink, Problem } from './common'
+import { Dialog, Failure, Loading, messageOf, PartnerLink, PhoneLink, Problem } from './common'
 import { ImportDialog } from './ImportDialog'
 
 /** The customers kept here without an ERP; with one they are the ERP's, and there is no such screen. */
@@ -35,7 +35,7 @@ function List({ projectId }: { projectId: string }) {
       : found.length === 0 ? <p>{needle ? '찾는 고객이 없습니다.' : '아직 고객이 없습니다. 고객을 더하면 기회를 만들 수 있습니다.'}</p>
         : <ul className="plain steps">{found.map((one) => <li key={one.customerId}><div><b><PartnerLink projectId={projectId} partnerId={one.customerId} name={one.customerName} /></b>{!one.active && <span className="hint"> · 꺼짐</span>}
           {one.businessNumber && <p className="hint">사업자번호 {one.businessNumber}</p>}
-          <p className="row">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}>{one.phone}</a>}
+          <p className="row">{one.phone && <PhoneLink phone={one.phone} />}
             {one.email && <a href={`mailto:${one.email}`}>{one.email}</a>}</p></div>
         <button type="button" aria-label={`${one.customerName} 고치기`} onClick={() => setEditing(one)}>고치기</button></li>)}</ul>}
     {importing && <ImportDialog projectId={projectId} kind="crm-customers" title="고객 가져오기" columns={CUSTOMER_COLUMNS} onClose={() => setImporting(false)} />}

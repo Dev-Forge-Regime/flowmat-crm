@@ -4,7 +4,7 @@ import { useSearch, useSettings } from '../api/queries'
 import type { Found, FoundDeal } from '../api/types'
 import { KIND_NAMES, STAGE_NAMES } from '../model/deal'
 import { day } from '../model/format'
-import { Failure, Loading, PartnerLink } from './common'
+import { Failure, Loading, PartnerLink, PhoneLink } from './common'
 
 /** In the header of every screen of a project. */
 export function SearchBox({ projectId }: { projectId: string }) {
@@ -41,7 +41,7 @@ function Results({ projectId, found, local }: { projectId: string; found: Found;
   const list = (name: string, active: boolean) => `${inProject}/contacts?${new URLSearchParams({ q: name, ...(active ? {} : { off: '1' }) })}`
   const open = (partnerId: string) => found.openDeals[partnerId] && <ul className="plain within" aria-label="진행 중인 기회">
     {found.openDeals[partnerId].map((one) => <li key={one.opportunityId}>{deal(one)} <span className="hint whole">{STAGE_NAMES[one.stage]}</span></li>)}</ul>
-  const call = (phone: string | null) => phone && <a className="whole" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>
+  const call = (phone: string | null) => phone && <PhoneLink className="whole" phone={phone} />
   const group = (kind: Found['more'][number], title: string, rows: ReactNode[]) => rows.length > 0 && <section aria-label={title}>
     <h2>{title}</h2><ul className="plain steps">{rows}</ul>
     {found.more.includes(kind) && <p className="hint">{rows.length}건만 보입니다. 낱말을 더 적으면 좁혀집니다.</p>}</section>
